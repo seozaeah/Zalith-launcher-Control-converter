@@ -508,6 +508,21 @@
     return t || 'Control tanpa nama';
   }
 
+  /**
+   * Versi dari isi file (dibaca di halaman detail, jadi file lama di database tidak perlu dimigrasi).
+   *  name   = versi control buatan pembuatnya (ZL2: info.versionName, ZL1: mControlInfoDataList.version)
+   *  format = versi format file (ZL2: editorVersion, ZL1/Pojav: version di level atas)
+   */
+  function findVersion(data) {
+    if (!isObj(data)) return { name: '', format: null };
+    const info = infoOf(data);
+    let name = cleanName(info.versionName != null ? info.versionName : info.version, 20);
+    if (isPlaceholder(name)) name = '';
+    if (!name && typeof info.versionCode === 'number' && isFinite(info.versionCode)) name = String(info.versionCode);
+    const f = isObj(data.info) ? data.editorVersion : data.version;
+    return { name, format: typeof f === 'number' && isFinite(f) ? f : null };
+  }
+
   function summarize(zl2) {
     const s = { layers: 0, buttons: 0, joysticks: 0, hiddenLayers: 0, styles: (zl2.styles || []).length, swipe: 0, toggle: 0, keys: [], events: [] };
     const keys = new Set(), evs = new Set();
@@ -653,6 +668,6 @@
   return {
     convert, evalExpr, glfwName, DEFAULT_SPECIAL, SPECIAL_LABELS, DEFAULT_OPTIONS, SCREEN_PRESETS, PREVIEW_SCREEN,
     LAUNCHERS, registerLauncher, detect, analyze, toZL2, layout, layerKey, thumbOf, summarize, describe,
-    cleanName, isPlaceholder, findAuthor, findTitle
+    cleanName, isPlaceholder, findAuthor, findTitle, findVersion
   };
 });
