@@ -2,7 +2,7 @@
 
 # Zalith Control
 
-**Converter layout kontrol Zalith Launcher 1 / PojavLauncher → Zalith Launcher 2,**
+**Converter layout kontrol Zalith Launcher 1 / PojavLauncher / DroidBridge Launcher → Zalith Launcher 2,**
 **plus perpustakaan control buatan komunitas.**
 
 Upload · Cari · Preview · Rating · Download
@@ -42,13 +42,28 @@ Pratinjau layout, isi JSON, jumlah tombol, versi, pembuat, rating, tombol downlo
 
 ## Fitur
 
-- **Converter di browser**: ZL1 / PojavLauncher → ZL2 diproses sepenuhnya di sisi client, ada pratinjau hasil.
+- **Converter di browser**: ZL1 / PojavLauncher / DroidBridge → ZL2 diproses sepenuhnya di sisi client, ada pratinjau hasil.
+- **Format yang dikenali**: ZL2 (dipakai langsung), ZL1 / Pojav (`mControlDataList`), dan DroidBridge (`format: "DroidBridgeTouchControls"`).
 - **Perpustakaan control**: upload, cari (judul / pembuat), sort, dan paginasi.
 - **Pratinjau layout**: control dirender ke stage langsung dari file aslinya.
 - **Rating 1–5 bintang**: satu suara per voter, bisa diubah. Voter dan IP disimpan sebagai hash bergaram, bukan data mentah.
 - **Dedupe otomatis**: file dengan isi yang sama tidak diunggah dua kali.
 - **Validasi ganda**: dianalisis di client untuk preview instan, dianalisis ulang di server (client tidak dipercaya).
 - **Download file asli** dengan penghitung unduhan.
+
+## Konversi DroidBridge → ZL2
+
+| DroidBridge | ZL2 |
+|-------------|-----|
+| `action: key` (+ `keyCodes` kombinasi) | `clickEvents` bertipe `key` (GLFW) |
+| `action: mouse` (0 kiri, 1 kanan) | `launcher_event` `GLFW_MOUSE_BUTTON_*` |
+| `action: scroll` | `launcher_event` scroll up / down |
+| `action: keyboard` | `launcher_event` keyboard layar |
+| `action: toggle_controls` | tombol di layer `gui` yang menyalakan / mematikan layer utama |
+| `positionAnchorX/Y` | posisi mengikuti tepi layar (kiri / kanan / tengah, atas / bawah) |
+| `width` / `height` px | ukuran persentase terhadap tinggi layar |
+| `toggle`, `swipeGesture`, `mousePassThrough` | `isToggleable`, `isSwipple`, `isPenetrable` |
+| `virtual_mouse`, `repeatOnHold`, gambar kustom | tidak ada padanan, dilewati dengan peringatan |
 
 ## Struktur
 
@@ -68,7 +83,7 @@ zalith-control/
 │   └── http.js                 helper response, hash IP/voter, validasi id
 ├── public/
 │   ├── index.html              beranda
-│   ├── converter.html          convert ZL1 → ZL2 di browser
+│   ├── converter.html          convert ke ZL2 di browser
 │   ├── control.html            daftar control
 │   ├── upload.html             form unggah control
 │   ├── detailcontrol.html      detail control (route /c/:id)
@@ -162,8 +177,6 @@ Index MongoDB (unique `shortId` / `hash`, dll.) dibuat otomatis satu kali oleh `
 
 ## Launcher Terkait
 
-Proyek ini mengonversi layout kontrol antar launcher berikut:
-
 <table>
   <tr>
     <td align="center" width="33%">
@@ -196,4 +209,4 @@ Proyek ini mengonversi layout kontrol antar launcher berikut:
 | <img src="https://github.com/ZalithLauncher.png?size=32" width="20" align="center"> Zalith Launcher 1 | https://github.com/ZalithLauncher/ZalithLauncher |
 | <img src="https://github.com/ZalithLauncher.png?size=32" width="20" align="center"> Zalith Launcher 2 | https://github.com/ZalithLauncher/ZalithLauncher2 |
 
-> Proyek ini tidak berafiliasi dengan PojavLauncher maupun Zalith Launcher. Semua nama dan logo adalah milik pemiliknya masing-masing.
+> Proyek ini tidak berafiliasi dengan PojavLauncher, Zalith Launcher, maupun DroidBridge Launcher. Semua nama dan logo adalah milik pemiliknya masing-masing.
