@@ -1,8 +1,54 @@
+<div align="center">
+
 # Zalith Control
 
-Converter layout kontrol **Zalith Launcher 1 / PojavLauncher → Zalith Launcher 2**, plus perpustakaan tempat pengguna upload, cari, preview, rating, dan download control bikinan orang lain.
+**Converter layout kontrol Zalith Launcher 1 / PojavLauncher → Zalith Launcher 2,**
+**plus perpustakaan control buatan komunitas.**
 
-Static frontend + serverless API (Vercel), data disimpan di MongoDB.
+Upload · Cari · Preview · Rating · Download
+
+![Vercel](https://img.shields.io/badge/deploy-Vercel-000000?logo=vercel&logoColor=white)
+![Node](https://img.shields.io/badge/node-%3E%3D18-339933?logo=nodedotjs&logoColor=white)
+![MongoDB](https://img.shields.io/badge/database-MongoDB-47A248?logo=mongodb&logoColor=white)
+![Frontend](https://img.shields.io/badge/frontend-static%20HTML%2FJS-F7DF1E?logo=javascript&logoColor=black)
+
+</div>
+
+---
+
+## Preview
+
+### Landing Page
+Penjelasan beda format ZL1 vs ZL2 dan pintu masuk ke converter.
+
+<img src="https://files.catbox.moe/k9d9si.png" alt="Halaman Landing Page" width="100%">
+
+### Halaman Control
+Daftar control dengan tab Terbaru / Terlama / Rating, plus pencarian.
+
+<img src="https://files.catbox.moe/imrhm5.png" alt="Halaman Control" width="100%">
+
+### Halaman Upload
+Drop file `.json`, divalidasi dan dianalisis langsung di browser sebelum dikirim.
+
+<img src="https://files.catbox.moe/kux9q6.png" alt="Halaman Upload" width="100%">
+
+### Halaman Detail
+Pratinjau layout, isi JSON, jumlah tombol, versi, pembuat, rating, tombol download dan bagikan.
+
+<img src="https://files.catbox.moe/c4kkem.png" alt="Halaman Detail" width="100%">
+
+---
+
+## Fitur
+
+- **Converter di browser**: ZL1 / PojavLauncher → ZL2 diproses sepenuhnya di sisi client, ada pratinjau hasil.
+- **Perpustakaan control**: upload, cari (judul / pembuat), sort, dan paginasi.
+- **Pratinjau layout**: control dirender ke stage langsung dari file aslinya.
+- **Rating 1–5 bintang**: satu suara per voter, bisa diubah. Voter dan IP disimpan sebagai hash bergaram, bukan data mentah.
+- **Dedupe otomatis**: file dengan isi yang sama tidak diunggah dua kali.
+- **Validasi ganda**: dianalisis di client untuk preview instan, dianalisis ulang di server (client tidak dipercaya).
+- **Download file asli** dengan penghitung unduhan.
 
 ## Struktur
 
@@ -10,61 +56,144 @@ Static frontend + serverless API (Vercel), data disimpan di MongoDB.
 zalith-control/
 ├── api/
 │   └── controls/
-│       ├── index.js            GET  /api/controls          daftar (sort, search, page)
-│       │                       POST /api/controls          upload control baru
+│       ├── index.js            GET  /api/controls            daftar (sort, search, page)
+│       │                       POST /api/controls            upload control baru
 │       └── [id]/
-│           ├── index.js        GET  /api/controls/:id       metadata + rating voter ini
-│           │                        (?raw=1 → isi JSON asli, dipakai converter client-side)
-│           ├── rate.js         POST /api/controls/:id/rate  kasih/ubah rating
-│           └── download.js     GET  /api/controls/:id/download   unduh file asli
+│           ├── index.js        GET  /api/controls/:id         metadata + rating voter ini
+│           │                        (?raw=1 → isi JSON asli untuk converter client-side)
+│           ├── rate.js         POST /api/controls/:id/rate    kasih / ubah rating
+│           └── download.js     GET  /api/controls/:id/download unduh file asli
 ├── lib/
-│   ├── db.js                   koneksi MongoDB (di-cache antar invokasi) + index
+│   ├── db.js                   koneksi MongoDB (di-cache) + pembuatan index
 │   └── http.js                 helper response, hash IP/voter, validasi id
 ├── public/
-│   ├── index.html               beranda — penjelasan beda format ZL1 vs ZL2
-│   ├── converter.html           convert ZL1 → ZL2 di browser, ada pratinjau
-│   ├── control.html             daftar + form upload control
-│   ├── preview.html             detail satu control (route /c/:id), rating, download
+│   ├── index.html              beranda
+│   ├── converter.html          convert ZL1 → ZL2 di browser
+│   ├── control.html            daftar control
+│   ├── upload.html             form unggah control
+│   ├── detailcontrol.html      detail control (route /c/:id)
 │   └── assets/
 │       ├── style.css
-│       ├── zlconv.js            engine parser & converter (dipakai browser DAN lib/ server)
-│       └── ui.js                helper DOM/animasi bersama tiap halaman
+│       ├── zlconv.js           engine parser & converter (browser DAN server)
+│       └── ui.js               helper DOM/animasi bersama
 ├── vercel.json
 ├── package.json
 └── .env.example
 ```
 
-`zlconv.js` isomorphic: `window.ZLConv` di browser, `require(...)` di `api/`. Sengaja ditaruh satu-satunya di `public/assets/` biar nggak ada dua salinan yang bisa beda isi.
+> `zlconv.js` bersifat isomorphic: `window.ZLConv` di browser, `require(...)` di `api/`. Hanya ada satu salinan di `public/assets/` supaya tidak ada dua versi yang bisa berbeda isi.
+
+## Routes
+
+| Route | Halaman |
+|-------|---------|
+| `/` | Beranda |
+| `/converter` | Converter (`?from=<id>` untuk memuat control dari library) |
+| `/control` | Daftar control |
+| `/upload` | Unggah control |
+| `/c/:id` | Detail control (rewrite ke `/detailcontrol` di `vercel.json`) |
 
 ## Setup
 
-1. **MongoDB** — bikin cluster (MongoDB Atlas tier gratis juga cukup), catat connection string-nya.
-2. Salin `.env.example` jadi `.env`, isi `MONGODB_URI` dan `HASH_SALT` (generate dengan `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`).
-3. Install dependency:
+**Prasyarat:** Node.js ≥ 18 dan sebuah database MongoDB (Atlas tier gratis sudah cukup).
+
+1. Salin `.env.example` menjadi `.env`, lalu isi:
+
+   | Variabel | Wajib | Keterangan |
+   |----------|:-----:|------------|
+   | `MONGODB_URI` | ✅ | Connection string MongoDB |
+   | `MONGODB_DB` | ➖ | Nama database, default `zalith_controls` |
+   | `HASH_SALT` | ✅ | String acak untuk men-salt hash IP & voter |
+
+   Generate `HASH_SALT`:
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   ```
+
+2. Install dependency:
    ```bash
    npm install
    ```
-4. Jalan lokal:
+
+3. Jalankan lokal:
    ```bash
    npx vercel dev
    ```
-5. Deploy:
+
+4. Deploy:
    ```bash
-   npx vercel        # preview
-   npx vercel --prod # production
+   npx vercel          # preview
+   npx vercel --prod   # production
    ```
-   Di Vercel dashboard, set `MONGODB_URI`, `MONGODB_DB`, `HASH_SALT` di **Settings → Environment Variables** — jangan andalkan `.env` di production.
+   Di production, set `MONGODB_URI`, `MONGODB_DB`, dan `HASH_SALT` lewat **Vercel Dashboard → Settings → Environment Variables**, jangan mengandalkan file `.env`.
 
-Index MongoDB (unique shortId/hash, dan lain-lain) dibuat otomatis sekali oleh `lib/db.js` pas koneksi pertama.
+Index MongoDB (unique `shortId` / `hash`, dll.) dibuat otomatis satu kali oleh `lib/db.js` saat koneksi pertama.
 
-## Alur data singkat
+## API
 
-1. User drop file di **Download Control** → divalidasi & dianalisis di browser (`ZLConv.analyze`) buat preview instan sebelum kirim.
-2. Konten mentah dikirim ke `POST /api/controls` → server analisis ulang (jangan percaya client), dedupe pakai hash isi file, simpan ke koleksi `controls`.
-3. **preview.html** (`/c/:id`) ambil metadata + file mentah, convert ke ZL2 di client buat di-render ke stage, dan kirim rating ke koleksi `ratings` terpisah (`{controlId, voter}` unique).
-4. **converter.html** convert murni di browser; kalau dibuka lewat `?from=<id>`, fetch file mentah control tsb dari API dulu.
+| Method | Endpoint | Fungsi |
+|--------|----------|--------|
+| `GET` | `/api/controls?sort=new\|old\|top\|low&q=&page=&limit=` | Daftar control |
+| `POST` | `/api/controls` | Upload control (`{ content, filename, author }`) |
+| `GET` | `/api/controls/:id` | Metadata + rating milik voter (header `x-voter`) |
+| `GET` | `/api/controls/:id?raw=1` | Isi JSON asli |
+| `POST` | `/api/controls/:id/rate` | Kirim rating (`{ stars, voter }`) |
+| `GET` | `/api/controls/:id/download` | Unduh file `.json` |
 
-## Yang sengaja belum ada
+## Alur Data
 
-- Rate-limit upload per IP — index `uploaderHash` di `lib/db.js` sudah disiapkan, tapi pengecekannya sendiri belum dipasang di `POST /api/controls`.
-- `robots.txt` / `sitemap.xml` — tambahkan kalau mau di-index search engine.
+1. User drop file di **Unggah Control** → divalidasi dan dianalisis di browser (`ZLConv.analyze`) untuk preview instan.
+2. Konten dikirim ke `POST /api/controls` → server menganalisis ulang, dedupe pakai hash isi file, lalu simpan ke koleksi `controls`.
+3. **Halaman detail** mengambil metadata + file mentah, mengonversinya ke ZL2 di client untuk dirender, dan mengirim rating ke koleksi `ratings` terpisah (`{controlId, voter}` unik).
+4. **Converter** berjalan murni di browser; jika dibuka lewat `?from=<id>`, file mentah control tersebut diambil dari API terlebih dulu.
+
+## Belum Ada
+
+- Rate-limit upload per IP: index `uploaderHash` sudah disiapkan di `lib/db.js`, tetapi pengecekannya belum dipasang di `POST /api/controls`.
+- `robots.txt` / `sitemap.xml`: tambahkan bila ingin di-index mesin pencari.
+
+## Tech Stack
+
+- **Frontend:** HTML, CSS, dan JavaScript statis (tanpa build step)
+- **Backend:** Vercel Serverless Functions (Node.js ≥ 18)
+- **Database:** MongoDB (`mongodb` driver ^6.10)
+
+---
+
+## Launcher Terkait
+
+Proyek ini mengonversi layout kontrol antar launcher berikut:
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <a href="https://github.com/PojavLauncherTeam/PojavLauncher">
+        <img src="https://github.com/PojavLauncherTeam.png?size=120" width="72" height="72" alt="PojavLauncher"><br>
+        <b>PojavLauncher</b>
+      </a><br>
+      <sub>Sumber format kontrol asli</sub>
+    </td>
+    <td align="center" width="33%">
+      <a href="https://github.com/ZalithLauncher/ZalithLauncher">
+        <img src="https://github.com/ZalithLauncher.png?size=120" width="72" height="72" alt="Zalith Launcher 1"><br>
+        <b>Zalith Launcher 1</b>
+      </a><br>
+      <sub>Format ZL1</sub>
+    </td>
+    <td align="center" width="33%">
+      <a href="https://github.com/ZalithLauncher/ZalithLauncher2">
+        <img src="https://github.com/ZalithLauncher.png?size=120" width="72" height="72" alt="Zalith Launcher 2"><br>
+        <b>Zalith Launcher 2</b>
+      </a><br>
+      <sub>Format ZL2 (target konversi)</sub>
+    </td>
+  </tr>
+</table>
+
+| Launcher | GitHub |
+|----------|--------|
+| <img src="https://github.com/PojavLauncherTeam.png?size=32" width="20" align="center"> PojavLauncher | https://github.com/PojavLauncherTeam/PojavLauncher |
+| <img src="https://github.com/ZalithLauncher.png?size=32" width="20" align="center"> Zalith Launcher 1 | https://github.com/ZalithLauncher/ZalithLauncher |
+| <img src="https://github.com/ZalithLauncher.png?size=32" width="20" align="center"> Zalith Launcher 2 | https://github.com/ZalithLauncher/ZalithLauncher2 |
+
+> Proyek ini tidak berafiliasi dengan PojavLauncher maupun Zalith Launcher. Semua nama dan logo adalah milik pemiliknya masing-masing.
