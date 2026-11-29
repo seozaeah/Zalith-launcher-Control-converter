@@ -111,7 +111,7 @@
       <div class="p-body">
         <div class="actions">
           <button class="btn primary" id="dl" type="button">Download hasil .json</button>
-          <a class="btn" id="toUpload" href="/control#sec-upload">Unggah ke Download Control</a>
+          <a class="btn" id="toUpload" href="/upload">Unggah ke Download Control</a>
         </div>
         <p class="hint">Mengunggah ke Download Control memakai file aslinya (sebelum konversi kalau ZL1), biar orang lain bisa pilih layar targetnya sendiri.</p>
       </div>
@@ -183,7 +183,7 @@
     runConvert();
   }
 
-  /* ---------- pratinjau (sama polanya kaya preview.html) ---------- */
+  /* ---------- pratinjau (sama polanya kaya detailcontrol.html) ---------- */
   function render() {
     var zl2 = state.result.zl2, meta = state.result.meta;
     var shown = U.renderStage($('stage'), zl2, meta, { mode: state.mode, layerOn: state.layerOn });
