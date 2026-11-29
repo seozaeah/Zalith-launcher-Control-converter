@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#dfe6ff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a1640" media="(prefers-color-scheme: dark)">
+<meta name="description" content="Pratinjau, penjelasan, dan rating layout kontrol Zalith Launcher.">
+<meta property="og:title" content="Control · Zalith Control">
+<meta property="og:description" content="Pratinjau, penjelasan, dan rating layout kontrol Zalith Launcher.">
+<meta property="og:type" content="website">
+<link rel="icon" href="https://files.catbox.moe/crt8le.webp">
+<title>Control · Zalith Control</title>
+<script>document.documentElement.classList.add('js')</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Space+Grotesk:wght@500;700&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<div class="decor" aria-hidden="true"><i class="sh s1"></i><i class="sh s2"></i><i class="sh s3"></i><i class="sh s4"></i><i class="sh s5"></i></div>
+
+<nav class="topbar" aria-label="Navigasi">
+  <a class="brand" href="/"><img src="https://files.catbox.moe/crt8le.webp" alt="" width="32" height="32"><span>Zalith Control</span></a>
+  <a class="nl" href="/">Beranda</a>
+  <a class="nl" href="/converter">Converter</a>
+  <a class="nl" href="/control" aria-current="page">Download Control</a>
+</nav>
+
+<header class="hero sm" id="top">
+  <div class="hero-copy">
+    <p class="crumb"><a href="/control">← Daftar control</a></p>
+    <h1 id="title">Memuat…</h1>
+    <div class="byline" id="byline"></div>
+  </div>
+</header>
+
+<div class="page">
+  <main class="flow">
+
+    <section class="panel wide" id="sec-state" aria-live="polite">
+      <p class="lead" id="stateText">Memuat control…</p>
+      <div class="actions" id="stateAct" hidden style="margin-top:14px"><a class="btn primary" href="/control">Kembali ke daftar</a></div>
+    </section>
+
+    <section class="panel wide" id="sec-preview" aria-labelledby="h-prev" hidden>
+      <header class="p-head">
+        <div class="ph-l"><span class="live">Live</span><h2 id="h-prev">Pratinjau</h2></div>
+        <div class="seg" id="seg" data-mode="in_game" role="group" aria-label="Mode tampilan">
+          <button type="button" id="modeGame" aria-pressed="true">Di game</button>
+          <button type="button" id="modeMenu" aria-pressed="false">Di menu</button>
+        </div>
+      </header>
+      <div class="pv">
+        <div>
+          <div class="stage" id="stage" data-mode="in_game" role="img" aria-label="Pratinjau posisi tombol pada layar"></div>
+          <p class="caption" id="caption"></p>
+        </div>
+        <aside class="pv-side" aria-label="Layer">
+          <p class="lbl" style="margin:0">Layer</p>
+          <div class="chips" id="chips" role="group" aria-label="Layer yang ditampilkan"></div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="panel cy" id="sec-about" aria-labelledby="h-about" hidden>
+      <header class="p-head">
+        <span class="num" aria-hidden="true">i</span>
+        <h2 id="h-about">Penjelasan</h2>
+        <p class="p-sub">Dibuat otomatis dari isi file.</p>
+      </header>
+      <div class="p-body">
+        <p class="about" id="about"></p>
+        <dl class="stats" id="stats"></dl>
+      </div>
+    </section>
+
+    <section class="panel cm" id="sec-rate" aria-labelledby="h-rate" hidden>
+      <header class="p-head">
+        <span class="num" aria-hidden="true">★</span>
+        <h2 id="h-rate">Penilaian</h2>
+        <p class="p-sub">Satu nilai per perangkat, bisa diubah kapan saja.</p>
+      </header>
+      <div class="p-body">
+        <div class="score" id="score"></div>
+        <p class="lbl" id="rateLbl" style="margin:0">Nilai control ini</p>
+        <div class="rate" id="rate" role="group" aria-labelledby="rateLbl"></div>
+        <p class="status" id="rateStatus" role="status"></p>
+      </div>
+    </section>
+
+    <section class="panel cb" id="sec-get" aria-labelledby="h-get" hidden>
+      <header class="p-head">
+        <span class="num" aria-hidden="true">↓</span>
+        <h2 id="h-get">Unduh &amp; bagikan</h2>
+        <p class="p-sub">Link ini bisa dibuka siapa saja.</p>
+      </header>
+      <div class="p-body">
+        <div class="actions">
+          <a class="btn primary" id="dl" href="/control" download>Download control</a>
+          <a class="btn" id="conv" href="/converter" hidden>Konversi ke ZL2</a>
+        </div>
+        <p class="hint" id="dlHint"></p>
+        <div class="share">
+          <label class="sr" for="link">Link control</label>
+          <input type="text" id="link" readonly>
+          <button class="btn" id="copyLink" type="button">Salin link</button>
+          <button class="btn" id="shareBtn" type="button" hidden>Bagikan</button>
+        </div>
+        <p class="status" id="shareStatus" role="status"></p>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<footer class="foot">
+  <p>Pratinjau memakai layar 2400 × 1080 px dan latar tangkapan layar contoh; hasil di perangkat Anda mengikuti ukuran layarnya.</p>
+  <div class="by"><span>Dibuat oleh</span><span class="logo"><img src="https://files.catbox.moe/n4botj.png" alt="Logo pembuat" decoding="async"></span></div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lenis@1/dist/lenis.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/motion@12/dist/motion.js"></script>
+<script src="/assets/zlconv.js"></script>
+<script src="/assets/ui.js"></script>
+<script>
+(function () {
+  'use strict';
+  var U = window.ZLUI, $ = U.$, h = U.h, Z = window.ZLConv;
+  var ID_RE = /^[A-Za-z0-9_-]{6,24}$/;
+  var BADGE = { zl1: 'ZL1 / Pojav', zl2: 'ZL2' };
+  var state = { c: null, zl2: null, meta: null, mode: 'in_game', layerOn: {}, mine: 0 };
+
+  var m = location.pathname.match(/\/c\/([A-Za-z0-9_-]+)/);
+  var id = m ? m[1] : new URLSearchParams(location.search).get('id');
+
+  function fail(msg) {
+    $('title').textContent = 'Control tidak tersedia';
+    $('stateText').textContent = msg;
+    $('stateAct').hidden = false;
+  }
+
+  /* ---------- pratinjau ---------- */
+  function render() {
+    var shown = U.renderStage($('stage'), state.zl2, state.meta, { mode: state.mode, layerOn: state.layerOn });
+    $('stage').setAttribute('aria-label', 'Pratinjau ' + shown + ' kontrol pada layar ' + state.meta.screenW + ' kali ' + state.meta.screenH);
+    $('caption').textContent = state.meta.screenW + '×' + state.meta.screenH + ' px · ' + shown + ' kontrol tampil';
+    var chips = $('chips'); chips.replaceChildren();
+    state.zl2.layers.forEach(function (L, i) {
+      var key = Z.layerKey(L, i);
+      var n = (L.normalButtons || L.joystickButtons || []).length;
+      chips.appendChild(h('button', {
+        type: 'button', class: 'chip', 'aria-pressed': String(!!state.layerOn[key]),
+        onclick: function () { state.layerOn[key] = !state.layerOn[key]; render(); }
+      }, String(L.name || 'layer'), h('small', { text: n + (L.hide ? ' · tersembunyi awal' : '') })));
+    });
+  }
+  function setMode(mode) {
+    state.mode = mode; $('seg').dataset.mode = mode;
+    $('modeGame').setAttribute('aria-pressed', String(mode === 'in_game'));
+    $('modeMenu').setAttribute('aria-pressed', String(mode === 'in_menu'));
+    render();
+  }
+  $('modeGame').addEventListener('click', function () { setMode('in_game'); });
+  $('modeMenu').addEventListener('click', function () { setMode('in_menu'); });
+
+  /* ---------- rating ---------- */
+  function paintRate(v) {
+    Array.prototype.forEach.call($('rate').children, function (b, i) { b.classList.toggle('on', i < v); });
+  }
+  function paintScore() {
+    var c = state.c, box = $('score'); box.replaceChildren();
+    box.appendChild(h('b', { text: c.ratingCount ? Number(c.ratingAvg).toFixed(1) : '–' }));
+    box.appendChild(U.stars(c.ratingAvg));
+    box.appendChild(h('span', { class: 'count', text: c.ratingCount ? c.ratingCount + ' penilaian' : 'Belum ada penilaian' }));
+  }
+  function buildRate() {
+    var box = $('rate');
+    for (var i = 1; i <= 5; i++) (function (v) {
+      var b = h('button', { type: 'button', 'aria-label': 'Beri nilai ' + v + ' dari 5', text: '★' });
+      b.addEventListener('mouseenter', function () { paintRate(v); });
+      b.addEventListener('focus', function () { paintRate(v); });
+      b.addEventListener('click', function () { send(v); });
+      box.appendChild(b);
+    })(i);
+    box.addEventListener('mouseleave', function () { paintRate(state.mine); });
+    box.addEventListener('focusout', function () { paintRate(state.mine); });
+    paintRate(state.mine);
+  }
+  function send(v) {
+    $('rateStatus').textContent = 'Menyimpan…';
+    U.api('/api/controls/' + id + '/rate', { method: 'POST', body: { stars: v, voter: U.voterId() } }).then(function (d) {
+      state.mine = d.mine; state.c.ratingAvg = d.ratingAvg; state.c.ratingCount = d.ratingCount;
+      paintRate(state.mine); paintScore();
+      $('rateStatus').textContent = 'Terima kasih! Nilai Anda: ' + d.mine + ' dari 5.';
+    }, function (e) { $('rateStatus').textContent = e.message; paintRate(state.mine); });
+  }
+
+  /* ---------- tampilan data ---------- */
+  function fill() {
+    var c = state.c;
+    document.title = c.title + ' · Zalith Control';
+    $('title').textContent = c.title;
+    $('byline').replaceChildren(
+      h('span', { text: 'oleh ' + c.author }),
+      h('span', { class: 'badge ' + c.launcher, text: BADGE[c.launcher] || c.launcherLabel }),
+      h('span', { class: 'muted', text: U.fmtDate(c.createdAt) })
+    );
+    $('about').textContent = c.description;
+    var sl = $('stats'); sl.replaceChildren();
+    [['Tombol', c.stats.buttons], ['Layer', c.stats.layers], ['Joystick', c.stats.joysticks], ['Diunduh', c.downloads]].forEach(function (p, i) {
+      sl.appendChild(h('div', { class: 'stat' }, h('dd', { id: i === 3 ? 'dlCount' : null, text: String(p[1]) }), h('dt', { text: p[0] })));
+    });
+
+    paintScore(); buildRate();
+    $('dl').href = '/api/controls/' + id + '/download';
+    $('dlHint').textContent = c.format === 'zl1'
+      ? 'File ini berformat ZL1 / Pojav. Konversi dulu ke ZL2 kalau akan dipakai di Zalith Launcher 2.'
+      : 'File berformat ZL2, bisa langsung diimpor lewat pengelola layout kontrol.';
+    if (c.format === 'zl1') { $('conv').href = '/converter?from=' + id; $('conv').hidden = false; }
+    $('dl').addEventListener('click', function () {
+      state.c.downloads++; var el = $('dlCount'); if (el) el.textContent = String(state.c.downloads);
+    });
+
+    var url = location.origin + '/c/' + id;
+    $('link').value = url;
+    $('link').addEventListener('focus', function () { this.select(); });
+    $('copyLink').addEventListener('click', function () {
+      var ok = function () { $('shareStatus').textContent = 'Link disalin.'; };
+      var no = function () { $('link').focus(); $('link').select(); $('shareStatus').textContent = 'Clipboard ditolak. Link sudah dipilih, salin manual.'; };
+      try { navigator.clipboard.writeText(url).then(ok, no); } catch (e) { no(); }
+    });
+    if (navigator.share) {
+      $('shareBtn').hidden = false;
+      $('shareBtn').addEventListener('click', function () {
+        navigator.share({ title: c.title, text: 'Control “' + c.title + '” oleh ' + c.author, url: url }).catch(function () { /* dibatalkan */ });
+      });
+    }
+  }
+
+  /* ---------- muat ---------- */
+  if (!id || !ID_RE.test(id)) { fail('Link control tidak valid.'); U.boot(); return; }
+
+  Promise.all([
+    U.api('/api/controls/' + id, { headers: { 'X-Voter': U.voterId() } }),
+    fetch('/api/controls/' + id + '?raw=1').then(function (r) {
+      if (!r.ok) throw new Error('File control tidak ditemukan.');
+      return r.json();
+    })
+  ]).then(function (res) {
+    state.c = res[0]; state.mine = res[0].mine || 0;
+    var conv;
+    try { conv = Z.toZL2(res[1]); } catch (e) { throw new Error('Isi file tidak bisa dibaca: ' + e.message); }
+    state.zl2 = conv.zl2; state.meta = conv.meta;
+    conv.zl2.layers.forEach(function (L, i) { state.layerOn[Z.layerKey(L, i)] = !L.hide; });
+    fill(); render();
+    $('sec-state').hidden = true;
+    ['sec-preview', 'sec-about', 'sec-rate', 'sec-get'].forEach(function (sid) { var el = $(sid); el.hidden = false; U.enter(el); });
+    U.refresh();
+  }, function (e) { fail(e.message); });
+
+  U.boot();
+})();
+</script>
+</body>
+</html>

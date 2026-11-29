@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#dfe6ff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a1640" media="(prefers-color-scheme: dark)">
+<meta name="description" content="Perbedaan format JSON control Zalith Launcher 1 / PojavLauncher dan Zalith Launcher 2, konverter dengan pratinjau langsung, dan perpustakaan control buatan pengguna.">
+<meta property="og:title" content="Zalith Control Converter">
+<meta property="og:description" content="Perbedaan format JSON control Zalith Launcher 1 / PojavLauncher dan Zalith Launcher 2, konverter dengan pratinjau langsung, dan perpustakaan control buatan pengguna.">
+<meta property="og:type" content="website">
+<link rel="icon" href="https://files.catbox.moe/crt8le.webp">
+<title>Zalith Control Converter</title>
+<script>document.documentElement.classList.add('js')</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Space+Grotesk:wght@500;700&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<div class="decor" aria-hidden="true"><i class="sh s1"></i><i class="sh s2"></i><i class="sh s3"></i><i class="sh s4"></i><i class="sh s5"></i></div>
+
+<nav class="topbar" aria-label="Navigasi">
+  <a class="brand" href="/"><img src="https://files.catbox.moe/crt8le.webp" alt="" width="32" height="32"><span>Zalith Control</span></a>
+  <a class="nl" href="/" aria-current="page">Beranda</a>
+  <a class="nl" href="/converter">Converter</a>
+  <a class="nl" href="/control">Download Control</a>
+</nav>
+
+<header class="hero" id="top">
+  <div class="hero-in">
+    <div class="hero-copy">
+      <h1 class="split">Zalith <mark>Control</mark> Converter</h1>
+      <p class="lede">Konversi layout kontrol Zalith Launcher 1 atau PojavLauncher ke format Zalith Launcher 2, atau ambil control buatan pengguna lain.</p>
+      <ul class="facts">
+        <li>Mudah &amp; simple</li>
+        <li>Susunan JSON rapi</li>
+        <li>Pratinjau instan</li>
+        <li>Deteksi format otomatis</li>
+      </ul>
+      <div class="btn-row">
+        <a class="btn primary" id="cta" href="/converter">Mulai konversi <span aria-hidden="true">→</span></a>
+        <a class="btn" href="/control">Download Control</a>
+      </div>
+    </div>
+    <div class="rig" role="img" aria-label="Zalith Launcher 1 menjadi Zalith Launcher 2">
+      <div class="tile t1"><img src="https://files.catbox.moe/ngw2nr.jpeg" alt="" decoding="async"><span class="fb" aria-hidden="true">ZL1</span></div>
+      <div class="wire" aria-hidden="true"><i></i></div>
+      <div class="tile t2"><img src="https://files.catbox.moe/3mwx82.png" alt="" decoding="async"><span class="fb" aria-hidden="true">ZL2</span></div>
+    </div>
+  </div>
+</header>
+
+<div class="page">
+  <main class="flow">
+
+    <section class="panel cy" aria-labelledby="h-zl1">
+      <header class="p-head">
+        <span class="num" aria-hidden="true">1</span>
+        <h2 id="h-zl1" class="split">ZL1 &amp; Pojav</h2>
+        <p class="p-sub">Posisi tombol berupa rumus yang dihitung ulang setiap layar dibuka.</p>
+      </header>
+      <div class="p-body">
+        <p class="lead">Dipakai PojavLauncher dan Zalith Launcher 1. File berisi tiga daftar utama: tombol (<code>mControlDataList</code>), drawer (<code>mDrawerDataList</code>), dan joystick (<code>mJoystickDataList</code>).</p>
+        <ul class="bul">
+          <li><b>Posisi:</b> teks ekspresi di <code>dynamicX</code> dan <code>dynamicY</code>, memakai variabel seperti <code>${screen_width}</code>, <code>${margin}</code>, <code>${width}</code> dan fungsi <code>px()</code> / <code>dp()</code>.</li>
+          <li><b>Ukuran:</b> <code>width</code> dan <code>height</code> dalam dp, diskalakan dengan <code>scaledAt</code> (persen).</li>
+          <li><b>Aksi:</b> <code>keycodes</code> berisi angka GLFW. Angka negatif berarti aksi khusus: mouse, scroll, keyboard layar, atau pengalih GUI.</li>
+          <li><b>Tampilan:</b> warna, garis, sudut, dan opacity ada di tiap tombol (<code>bgColor</code>, <code>strokeColor</code>, <code>strokeWidth</code>, <code>cornerRadius</code>, <code>opacity</code>).</li>
+        </ul>
+        <pre class="code" tabindex="0"><code>{
+  "mControlDataList": [{
+    "name": "W",
+    "keycodes": [87],
+    "dynamicX": "${margin} * 3 + ${width}",
+    "dynamicY": "${screen_height} - ${margin} * 3 - ${height} * 2",
+    "width": 50, "height": 50,
+    "displayInGame": true, "displayInMenu": false,
+    "bgColor": 1291845632, "strokeColor": -1, "strokeWidth": 0,
+    "cornerRadius": 0, "opacity": 1
+  }],
+  "mDrawerDataList": [],
+  "mJoystickDataList": [],
+  "scaledAt": 100
+}</code></pre>
+      </div>
+    </section>
+
+    <section class="panel cp" aria-labelledby="h-zl2">
+      <header class="p-head">
+        <span class="num" aria-hidden="true">2</span>
+        <h2 id="h-zl2" class="split">ZL2</h2>
+        <p class="p-sub">Posisi dan ukuran sudah berupa angka tetap, gaya dipisah ke daftar sendiri.</p>
+      </header>
+      <div class="p-body">
+        <p class="lead">Zalith Launcher 2 memakai struktur baru: <code>info</code>, <code>layers</code>, <code>styles</code>, dan <code>editorVersion</code>. Tombol dikelompokkan per layer, dan layer bisa disembunyikan atau dimunculkan lewat tombol.</p>
+        <ul class="bul">
+          <li><b>Posisi:</b> <code>position.x</code> dan <code>position.y</code> berupa pecahan 0–10000 dari ruang layar yang tersisa (layar dikurangi ukuran tombol).</li>
+          <li><b>Ukuran:</b> persen terhadap tinggi layar (<code>widthReference: screen_height</code>), dengan cadangan dalam dp.</li>
+          <li><b>Gaya:</b> tombol hanya menyimpan <code>buttonStyle</code> (uuid). Isinya ada di <code>styles</code>, lengkap dengan versi terang, gelap, dan saat ditekan.</li>
+          <li><b>Aksi:</b> <code>clickEvents</code> bertipe <code>key</code>, <code>launcher_event</code>, atau <code>switch_layer</code>. Drawer ZL1 menjadi layer tersembunyi yang dibuka lewat <code>switch_layer</code>.</li>
+        </ul>
+        <pre class="code" tabindex="0"><code>{
+  "info": { "name": { "default": "My layout" }, "versionName": "1.0" },
+  "layers": [{
+    "name": "main", "uuid": "a1b2c3", "hide": false, "visibilityType": "always",
+    "normalButtons": [{
+      "text": { "default": "W" },
+      "position": { "x": 1200, "y": 8400 },
+      "buttonSize": { "type": "percentage", "widthPercentage": 1000, "heightPercentage": 1000, "widthReference": "screen_height" },
+      "buttonStyle": "d4e5f6",
+      "clickEvents": [{ "type": "key", "key": "GLFW_KEY_W" }]
+    }]
+  }],
+  "styles": [{ "uuid": "d4e5f6", "lightStyle": {}, "darkStyle": {} }],
+  "editorVersion": 12
+}</code></pre>
+      </div>
+    </section>
+
+    <section class="panel cm" aria-labelledby="h-diff">
+      <header class="p-head">
+        <span class="num" aria-hidden="true">3</span>
+        <h2 id="h-diff" class="split">Perbedaan ringkas</h2>
+        <p class="p-sub">Itu sebabnya file ZL1 tidak bisa langsung diimpor ke ZL2.</p>
+      </header>
+      <div class="p-body">
+        <div class="tbl-wrap" tabindex="0" role="region" aria-label="Tabel perbandingan format">
+          <table class="tbl">
+            <thead><tr><th scope="col">Hal</th><th scope="col">ZL1 / Pojav</th><th scope="col">ZL2</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Pengenal file</th><td><code>mControlDataList</code></td><td><code>info</code> + <code>layers</code></td></tr>
+              <tr><th scope="row">Susunan</th><td>Tiga daftar datar: tombol, drawer, joystick</td><td>Layer berisi tombol dan joystick</td></tr>
+              <tr><th scope="row">Posisi</th><td>Ekspresi teks, dihitung saat dibuka</td><td>Pecahan tetap 0–10000</td></tr>
+              <tr><th scope="row">Ukuran</th><td>dp × <code>scaledAt</code></td><td>Persen tinggi layar</td></tr>
+              <tr><th scope="row">Gaya</th><td>Di dalam tiap tombol</td><td>Daftar <code>styles</code> terpisah (terang / gelap)</td></tr>
+              <tr><th scope="row">Aksi</th><td>Keycode angka, negatif = khusus</td><td>Event bertipe: <code>key</code>, <code>launcher_event</code>, <code>switch_layer</code></td></tr>
+              <tr><th scope="row">Drawer</th><td>Daftar drawer dengan orientasi</td><td>Layer tersembunyi + tombol pembuka</td></tr>
+              <tr><th scope="row">Joystick</th><td><code>mJoystickDataList</code></td><td><code>joystickButtons</code> di dalam layer</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel cb" aria-labelledby="h-other">
+      <header class="p-head">
+        <span class="num" aria-hidden="true">4</span>
+        <h2 id="h-other" class="split">Launcher lain</h2>
+        <p class="p-sub">Format dicek otomatis saat file diunggah.</p>
+      </header>
+      <div class="p-body">
+        <p class="lead">Di Download Control, setiap file dibaca dulu sebelum disimpan. Sistem mencari ciri khas tiap format, lalu menandai control sebagai ZL2 atau ZL1 / Pojav.</p>
+        <ul class="bul">
+          <li>File yang formatnya dikenali langsung tampil dengan pratinjau dan penjelasan otomatis.</li>
+          <li>File dari launcher lain yang strukturnya berbeda belum bisa dibaca, jadi ditolak dengan pesan yang menjelaskan alasannya.</li>
+          <li>File ZL1 bisa dikonversi ke ZL2 kapan saja lewat Converter.</li>
+        </ul>
+        <div class="btn-row" style="margin-top:18px">
+          <a class="btn primary" href="/converter">Buka Converter</a>
+          <a class="btn" href="/control">Lihat daftar control</a>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<footer class="foot">
+  <p>Konversi berjalan di browser. File yang diunggah ke Download Control disimpan di server dan bisa dilihat siapa pun yang punya link-nya.</p>
+  <div class="by"><span>Dibuat oleh</span><span class="logo"><img src="https://files.catbox.moe/n4botj.png" alt="Logo pembuat" decoding="async"></span></div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lenis@1/dist/lenis.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/motion@12/dist/motion.js"></script>
+<script src="/assets/zlconv.js"></script>
+<script src="/assets/ui.js"></script>
+<script>ZLUI.boot();</script>
+</body>
+</html>
