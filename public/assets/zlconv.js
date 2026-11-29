@@ -1,0 +1,658 @@
+/*!
+ * ZL1 -> ZL2 control layout engine
+ * Dipakai di browser (window.ZLConv) dan di server Vercel (require).
+ *
+ * ZL1  = ZalithLauncher 1 / PojavLauncher (mControlDataList, mDrawerDataList, mJoystickDataList, dynamicX/Y)
+ * ZL2  = ZalithLauncher 2 (info, layers[], styles[], editorVersion)
+ *
+ * Posisi ZL1 berupa ekspresi yang dihitung saat runtime, posisi ZL2 berupa pecahan statis,
+ * jadi layout "dipanggang" untuk satu layar referensi.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.ZLConv = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  /* ------------------------------------------------------------------ */
+  /*  Expression evaluator (tanpa eval)                                  */
+  /* ------------------------------------------------------------------ */
+
+  function evalExpr(src, vars, density) {
+    const s = String(src == null ? '' : src);
+    let i = 0;
+    const ws = () => { while (i < s.length && /\s/.test(s[i])) i++; };
+
+    const getVar = (name) => {
+      switch (name) {
+        case 'screen_width': return vars.screen_width;
+        case 'screen_height': return vars.screen_height;
+        case 'margin': return vars.margin;
+        case 'preferred_scale': return vars.preferred_scale;
+        case 'width': return vars.width;
+        case 'height': return vars.height;
+        case 'top': case 'left': return 0;
+        case 'right': return vars.screen_width - vars.width;
+        case 'bottom': return vars.screen_height - vars.height;
+        default: throw new Error('variabel tidak dikenal: ${' + name + '}');
+      }
+    };
+
+    function expression() {
+      let v = term(); ws();
+      while (i < s.length && (s[i] === '+' || s[i] === '-')) {
+        const op = s[i++]; const r = term();
+        v = op === '+' ? v + r : v - r; ws();
+      }
+      return v;
+    }
+    function term() {
+      let v = unary(); ws();
+      while (i < s.length && (s[i] === '*' || s[i] === '/')) {
+        const op = s[i++]; const r = unary();
+        v = op === '*' ? v * r : v / r; ws();
+      }
+      return v;
+    }
+    function unary() {
+      ws();
+      if (s[i] === '-') { i++; return -unary(); }
+      if (s[i] === '+') { i++; return unary(); }
+      return power();
+    }
+    function power() {
+      const b = primary(); ws();
+      if (s[i] === '^') { i++; return Math.pow(b, unary()); }
+      return b;
+    }
+    function primary() {
+      ws();
+      if (s[i] === '(') {
+        i++; const v = expression(); ws();
+        if (s[i] !== ')') throw new Error('kurung tutup hilang');
+        i++; return v;
+      }
+      if (s[i] === '$' && s[i + 1] === '{') {
+        const j = s.indexOf('}', i);
+        if (j < 0) throw new Error('${ tidak ditutup');
+        const name = s.slice(i + 2, j).trim(); i = j + 1;
+        return getVar(name);
+      }
+      const num = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/.exec(s.slice(i));
+      if (num) { i += num[0].length; return parseFloat(num[0]); }
+      const id = /^[A-Za-z_]\w*/.exec(s.slice(i));
+      if (id) {
+        const name = id[0]; i += name.length; ws();
+        if (s[i] !== '(') throw new Error('fungsi tanpa kurung: ' + name);
+        i++; const arg = expression(); ws();
+        if (s[i] !== ')') throw new Error('kurung tutup hilang setelah ' + name + '(');
+        i++;
+        // Pojav: px(dp) -> pixels, dp(px) -> dp
+        if (name === 'px') return arg * density;
+        if (name === 'dp') return arg / density;
+        throw new Error('fungsi tidak dikenal: ' + name + '()');
+      }
+      throw new Error('karakter tak terduga "' + (s[i] || 'EOF') + '" pada posisi ' + i);
+    }
+
+    const out = expression(); ws();
+    if (i < s.length) throw new Error('sisa ekspresi: "' + s.slice(i) + '"');
+    if (!isFinite(out)) throw new Error('hasil bukan angka');
+    return out;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  Key tables                                                         */
+  /* ------------------------------------------------------------------ */
+
+  const GLFW_NAMES = {
+    32: 'SPACE', 39: 'APOSTROPHE', 44: 'COMMA', 45: 'MINUS', 46: 'PERIOD', 47: 'SLASH',
+    59: 'SEMICOLON', 61: 'EQUAL', 91: 'LEFT_BRACKET', 92: 'BACKSLASH', 93: 'RIGHT_BRACKET',
+    96: 'GRAVE_ACCENT', 161: 'WORLD_1', 162: 'WORLD_2',
+    256: 'ESCAPE', 257: 'ENTER', 258: 'TAB', 259: 'BACKSPACE', 260: 'INSERT', 261: 'DELETE',
+    262: 'RIGHT', 263: 'LEFT', 264: 'DOWN', 265: 'UP', 266: 'PAGE_UP', 267: 'PAGE_DOWN',
+    268: 'HOME', 269: 'END', 280: 'CAPS_LOCK', 281: 'SCROLL_LOCK', 282: 'NUM_LOCK',
+    283: 'PRINT_SCREEN', 284: 'PAUSE',
+    330: 'KP_DECIMAL', 331: 'KP_DIVIDE', 332: 'KP_MULTIPLY', 333: 'KP_SUBTRACT',
+    334: 'KP_ADD', 335: 'KP_ENTER', 336: 'KP_EQUAL',
+    340: 'LEFT_SHIFT', 341: 'LEFT_CONTROL', 342: 'LEFT_ALT', 343: 'LEFT_SUPER',
+    344: 'RIGHT_SHIFT', 345: 'RIGHT_CONTROL', 346: 'RIGHT_ALT', 347: 'RIGHT_SUPER', 348: 'MENU'
+  };
+  function glfwName(code) {
+    if (code >= 48 && code <= 57) return 'GLFW_KEY_' + String.fromCharCode(code);
+    if (code >= 65 && code <= 90) return 'GLFW_KEY_' + String.fromCharCode(code);
+    if (code >= 290 && code <= 314) return 'GLFW_KEY_F' + (code - 289);
+    if (code >= 320 && code <= 329) return 'GLFW_KEY_KP_' + (code - 320);
+    return GLFW_NAMES[code] ? 'GLFW_KEY_' + GLFW_NAMES[code] : null;
+  }
+
+  /**
+   * Tombol khusus ZL1 (Pojav) = keycode negatif.
+   *  -1 keyboard, -2 GUI toggle, -3 mouse kiri, -4 mouse kanan, -5 virtual mouse,
+   *  -6 mouse tengah, -7 scroll up, -8 scroll down, -9 menu
+   * Entri `guess` belum dicocokkan dengan source ZL2 - bisa diubah dari UI.
+   */
+  const DEFAULT_SPECIAL = {
+    '-1': { type: 'launcher_event', key: 'launcher.event.switch_ime', label: 'Keyboard (-1)' },
+    '-2': { type: '__toggle_gui__', key: '', label: 'GUI toggle (-2)' },
+    '-3': { type: 'launcher_event', key: 'GLFW_MOUSE_BUTTON_LEFT', label: 'Mouse kiri (-3)' },
+    '-4': { type: 'launcher_event', key: 'GLFW_MOUSE_BUTTON_RIGHT', label: 'Mouse kanan (-4)' },
+    '-5': null,
+    '-6': { type: 'launcher_event', key: 'GLFW_MOUSE_BUTTON_MIDDLE', label: 'Mouse tengah (-6)', guess: true },
+    '-7': { type: 'launcher_event', key: 'launcher.event.scroll_up', label: 'Scroll up (-7)', guess: true },
+    '-8': { type: 'launcher_event', key: 'launcher.event.scroll_down', label: 'Scroll down (-8)', guess: true },
+    '-9': null
+  };
+  const SPECIAL_LABELS = {
+    '-5': 'Virtual mouse (-5) — tidak ada padanan di ZL2',
+    '-9': 'Menu (-9) — tidak ada padanan yang diketahui'
+  };
+
+  const SCREEN_PRESETS = [
+    { id: 'p2400', label: '2400 × 1080 · 420 dpi (HP 20:9 umum)', w: 2400, h: 1080, dpi: 420 },
+    { id: 'p2408', label: '2408 × 1080 · 420 dpi', w: 2408, h: 1080, dpi: 420 },
+    { id: 'p2340', label: '2340 × 1080 · 400 dpi (19.5:9)', w: 2340, h: 1080, dpi: 400 },
+    { id: 'p1612', label: '1612 × 720 · 320 dpi (HP entry-level)', w: 1612, h: 720, dpi: 320 },
+    { id: 'p1600', label: '1600 × 720 · 320 dpi', w: 1600, h: 720, dpi: 320 },
+    { id: 'p3200', label: '3200 × 1440 · 560 dpi', w: 3200, h: 1440, dpi: 560 },
+    { id: 'p2560', label: '2560 × 1600 · 280 dpi (tablet)', w: 2560, h: 1600, dpi: 280 }
+  ];
+
+  const DEFAULT_OPTIONS = {
+    screenW: 2400,
+    screenH: 1080,
+    dpi: 420,
+    scale: null,          // null -> pakai zl1.scaledAt (atau 100)
+    border: 'auto',       // 'auto' | 'none' | integer dp
+    blankDots: false,
+    keepUnsupported: false,
+    special: null,
+    pressedBg: 3012069512,   // 0xB3888888, sama dengan style bawaan ZL2
+    editorVersion: 12
+  };
+
+  /* Layar referensi untuk pratinjau perpustakaan & thumbnail */
+  const PREVIEW_SCREEN = { w: 2400, h: 1080, dpi: 420 };
+
+  /* ------------------------------------------------------------------ */
+  /*  Helpers                                                            */
+  /* ------------------------------------------------------------------ */
+
+  const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : (d === undefined ? 0 : d));
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const u32 = (v) => (num(v) >>> 0);
+  const round1 = (v) => Math.round(v * 10) / 10;
+  const round2 = (v) => Math.round(v * 100) / 100;
+
+  function makeIdFactory() {
+    const used = new Set();
+    const hex = () => {
+      let a;
+      if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+        a = new Uint8Array(1); crypto.getRandomValues(a); return a[0].toString(16).padStart(2, '0');
+      }
+      return Math.floor(Math.random() * 256).toString(16).padStart(2, '0');
+    };
+    return function (bytes) {
+      for (;;) {
+        let id = ''; for (let k = 0; k < bytes; k++) id += hex();
+        if (!used.has(id)) { used.add(id); return id; }
+      }
+    };
+  }
+
+  const tstr = (s) => ({ default: String(s == null ? '' : s), matchQueue: [] });
+
+  /* ------------------------------------------------------------------ */
+  /*  Converter ZL1 -> ZL2                                               */
+  /* ------------------------------------------------------------------ */
+
+  function convert(zl1, userOpts) {
+    if (!zl1 || typeof zl1 !== 'object') throw new Error('File kosong atau bukan JSON object.');
+    if (Array.isArray(zl1.layers) && zl1.info) throw new Error('File ini sudah berformat ZL2, tidak perlu dikonversi.');
+    if (!Array.isArray(zl1.mControlDataList)) throw new Error('Bukan control ZL1/Pojav: "mControlDataList" tidak ditemukan.');
+
+    const o = Object.assign({}, DEFAULT_OPTIONS, userOpts || {});
+    const special = Object.assign({}, DEFAULT_SPECIAL, (userOpts && userOpts.special) || {});
+    const SW = num(o.screenW, 2400), SH = num(o.screenH, 1080);
+    if (SW <= 0 || SH <= 0 || num(o.dpi) <= 0) throw new Error('Ukuran layar / dpi harus lebih dari 0.');
+    const density = o.dpi / 160;
+    const scale = o.scale == null || o.scale === '' ? num(zl1.scaledAt, 100) : num(o.scale, 100);
+
+    const warnings = [];
+    const warn = (m) => { if (!warnings.includes(m)) warnings.push(m); };
+    const newId = makeIdFactory();
+    const stats = { buttons: 0, drawers: 0, drawerButtons: 0, joysticks: 0, dropped: 0, clamped: 0, exprErrors: 0 };
+
+    /* ---- geometry ---- */
+    function geometry(c, label) {
+      const wDp = num(c.width, 50) * scale / 100;
+      const hDp = num(c.height, 50) * scale / 100;
+      const wPx = wDp * density, hPx = hDp * density;
+      const vars = { screen_width: SW, screen_height: SH, margin: 2 * density, preferred_scale: scale, width: wPx, height: hPx };
+      const ev = (expr, axis) => {
+        try { return evalExpr(expr, vars, density); }
+        catch (e) { stats.exprErrors++; warn('Ekspresi ' + axis + ' tombol "' + label + '" gagal dibaca (' + e.message + ') → dipakai 0.'); return 0; }
+      };
+      return { wDp, hDp, wPx, hPx, xPx: ev(c.dynamicX, 'X'), yPx: ev(c.dynamicY, 'Y') };
+    }
+    function toPosition(g) {
+      const rx = SW - g.wPx, ry = SH - g.hPx;
+      let fx = rx > 0 ? g.xPx / rx : 0, fy = ry > 0 ? g.yPx / ry : 0;
+      // hanya dilaporkan bila tombol benar-benar keluar layar (>1% tinggi layar)
+      const over = Math.max(-g.xPx, g.xPx - rx, -g.yPx, g.yPx - ry);
+      if (over > SH * 0.01) stats.clamped++;
+      return { x: Math.round(clamp(fx, 0, 1) * 10000), y: Math.round(clamp(fy, 0, 1) * 10000) };
+    }
+    function toSize(g) {
+      return {
+        type: 'percentage',
+        widthDp: round2(g.wDp), heightDp: round2(g.hDp),
+        widthPercentage: Math.max(1, Math.round(g.wPx / SH * 10000)),
+        heightPercentage: Math.max(1, Math.round(g.hPx / SH * 10000)),
+        widthReference: 'screen_height', heightReference: 'screen_height'
+      };
+    }
+
+    /* ---- styles ---- */
+    const styleMap = new Map(); const styles = [];
+    function styleFor(c, g) {
+      const bg = u32(c.bgColor), stroke = u32(c.strokeColor);
+      let bw;
+      if (o.border === 'none') bw = 0;
+      else if (typeof o.border === 'number') bw = (stroke >>> 24) === 0 ? 0 : Math.max(0, Math.round(o.border));
+      else bw = ((stroke >>> 24) === 0 || num(c.strokeWidth) <= 0) ? 0 : Math.max(1, Math.round(num(c.strokeWidth)));
+      const r = round1(Math.min(g.wDp, g.hDp) / 2 * clamp(num(c.cornerRadius), 0, 100) / 100);
+      const alpha = clamp(num(c.opacity, 1), 0, 1);
+      const key = [bg, stroke, bw, r, alpha].join('|');
+      if (styleMap.has(key)) return styleMap.get(key);
+      const radius = { topStart: r, topEnd: r, bottomEnd: r, bottomStart: r };
+      const side = () => ({
+        alpha, pressedAlpha: alpha,
+        backgroundColor: bg, pressedBackgroundColor: o.pressedBg,
+        contentColor: 4294967295, pressedContentColor: 4294967295,
+        borderWidth: bw, pressedBorderWidth: bw,
+        borderColor: stroke, pressedBorderColor: stroke,
+        borderRadius: Object.assign({}, radius), pressedBorderRadius: Object.assign({}, radius)
+      });
+      const uuid = newId(6);
+      styles.push({ name: 'ZL1 style ' + (styles.length + 1), uuid, animateSwap: false, commonStyle: false, lightStyle: side(), darkStyle: side() });
+      styleMap.set(key, uuid);
+      return uuid;
+    }
+
+    /* ---- events ---- */
+    const layerIds = { main: newId(6), gui: newId(6), move: newId(6) };
+
+    function eventsFor(keycodes, label) {
+      const events = []; let unsupported = 0, total = 0, needsGuiLayer = false;
+      for (const k of (Array.isArray(keycodes) ? keycodes : [])) {
+        if (!k) continue; total++;
+        if (k < 0) {
+          const sp = special[String(k)];
+          if (!sp) { unsupported++; warn('Tombol "' + label + '": kode khusus ' + k + ' (' + (SPECIAL_LABELS[String(k)] || 'tidak dikenal') + ') tidak punya padanan ZL2.'); continue; }
+          if (sp.type === '__toggle_gui__') { events.push({ __toggle: true }); needsGuiLayer = true; continue; }
+          events.push({ type: sp.type, key: sp.key });
+          if (sp.guess) warn('Event "' + sp.key + '" (' + sp.label + ') belum terverifikasi dengan source ZL2 — tes di game, kalau tidak jalan ganti manual di editor ZL2.');
+        } else {
+          const name = glfwName(k);
+          if (!name) { unsupported++; warn('Tombol "' + label + '": keycode ' + k + ' tidak dikenal.'); continue; }
+          events.push({ type: 'key', key: name });
+        }
+      }
+      return { events, unsupported, total, needsGuiLayer };
+    }
+    function visibilityOf(c, label) {
+      const g = c.displayInGame !== false, m = c.displayInMenu !== false;
+      if (g && m) return 'always';
+      if (g) return 'in_game';
+      if (m) return 'in_menu';
+      warn('Tombol "' + label + '" tidak tampil di game maupun menu di ZL1 — diset "always".');
+      return 'always';
+    }
+    function labelOf(c) { return (o.blankDots && String(c.name).trim() === '.') ? '' : c.name; }
+
+    /* ---- buttons ---- */
+    const guiButtons = [];     // tombol yang mengalihkan GUI (masuk layer gui yang selalu tampil)
+    const mainButtons = [];
+    const drawerLayers = [];
+
+    function makeButton(c, labelOverride, fixedEvents) {
+      const label = String(c.name == null ? '' : c.name).replace(/\n/g, ' ');
+      const g = geometry(c, label);
+      let ev = fixedEvents ? { events: fixedEvents, unsupported: 0, total: fixedEvents.length, needsGuiLayer: false } : eventsFor(c.keycodes, label);
+      if (!fixedEvents && ev.total > 0 && ev.events.length === 0 && !o.keepUnsupported) { stats.dropped++; return null; }
+      const btn = {
+        text: tstr(labelOverride !== undefined ? labelOverride : labelOf(c)),
+        uuid: newId(9),
+        position: toPosition(g),
+        buttonSize: toSize(g),
+        buttonStyle: styleFor(c, g),
+        visibilityType: visibilityOf(c, label),
+        clickEvents: ev.events,
+        isSwipple: !!c.isSwipeable,
+        isPenetrable: !!c.passThruEnabled,
+        isToggleable: !!c.isToggle
+      };
+      return { btn, needsGuiLayer: ev.needsGuiLayer };
+    }
+
+    for (const c of zl1.mControlDataList) {
+      const r = makeButton(c);
+      if (!r) continue;
+      stats.buttons++;
+      (r.needsGuiLayer ? guiButtons : mainButtons).push(r.btn);
+    }
+
+    /* ---- drawers -> tombol handle + layer tersembunyi berisi anak-anaknya ---- */
+    for (const d of (zl1.mDrawerDataList || [])) {
+      const p = d.properties || {};
+      const kids = d.buttonProperties || [];
+      const orient = String(d.orientation || 'FREE').toUpperCase();
+      stats.drawers++;
+      const layerUuid = newId(6);
+
+      const hg = geometry(p, p.name);
+      const handle = makeButton(p, undefined, [{ type: 'switch_layer', key: layerUuid }]);
+      mainButtons.push(handle.btn);
+
+      const layerBtns = [];
+      kids.forEach((kc, idx) => {
+        let child = kc;
+        if (orient !== 'FREE') {
+          // Pojav memaksa anak seukuran drawer dan menumpuknya menjauhi handle.
+          child = Object.assign({}, kc, { width: p.width, height: p.height });
+        }
+        const r = makeButton(child);
+        if (!r) return;
+        if (orient !== 'FREE') {
+          const g = geometry(child, kc.name);
+          const step = (idx + 1);
+          let xPx = hg.xPx, yPx = hg.yPx;
+          if (orient === 'RIGHT') xPx += step * g.wPx;
+          else if (orient === 'LEFT') xPx -= step * g.wPx;
+          else if (orient === 'DOWN') yPx += step * g.hPx;
+          else if (orient === 'UP') yPx -= step * g.hPx;
+          r.btn.position = toPosition({ wPx: g.wPx, hPx: g.hPx, xPx, yPx });
+          warn('Drawer "' + p.name + '" berorientasi ' + orient + ': posisi anak dihitung perkiraan (hanya FREE yang persis).');
+        }
+        stats.drawerButtons++;
+        layerBtns.push(r.btn);
+      });
+      drawerLayers.push({
+        name: String(p.name || 'Drawer'), uuid: layerUuid, hide: true,
+        visibilityType: 'always', normalButtons: layerBtns
+      });
+    }
+
+    /* ---- joystick (dasar) ---- */
+    const joyBtns = [];
+    for (const j of (zl1.mJoystickDataList || [])) {
+      const g = geometry(j, j.name || 'joystick');
+      const size = Math.max(g.wPx, g.hPx);
+      const pos = toPosition({ wPx: size, hPx: size, xPx: g.xPx, yPx: g.yPx });
+      joyBtns.push({
+        uuid: newId(9), position: pos,
+        sizePercentage: Math.max(1, Math.round(size / SH * 10000)),
+        lockEvents: [{ type: 'key', key: 'GLFW_KEY_LEFT_CONTROL' }]
+      });
+      stats.joysticks++;
+    }
+    if (joyBtns.length) warn('Joystick dikonversi versi dasar (posisi + ukuran, lock = Ctrl).');
+
+    /* ---- layers ---- */
+    const layers = [];
+    const contentLayerIds = [];
+    layers.push({ name: 'main', uuid: layerIds.main, hide: false, visibilityType: 'always', normalButtons: mainButtons });
+    contentLayerIds.push(layerIds.main);
+    if (joyBtns.length) {
+      layers.push({ name: 'move', uuid: layerIds.move, hide: false, visibilityType: 'in_game', joystickButtons: joyBtns });
+      contentLayerIds.push(layerIds.move);
+    }
+    for (const dl of drawerLayers) layers.push(dl);
+
+    if (guiButtons.length) {
+      for (const b of guiButtons) b.clickEvents = b.clickEvents.flatMap((e) => e.__toggle ? contentLayerIds.map((id) => ({ type: 'switch_layer', key: id })) : [e]);
+      layers.push({ name: 'gui', uuid: layerIds.gui, hide: false, visibilityType: 'always', normalButtons: guiButtons });
+    }
+
+    const info = zl1.mControlInfoDataList || {};
+    const verStr = info.version != null ? String(info.version) : '1.0';
+    const zl2 = {
+      info: {
+        name: tstr(info.name || 'Converted layout'),
+        author: tstr(info.author || ''),
+        description: tstr(info.desc || ''),
+        versionCode: Math.max(0, Math.floor(parseFloat(verStr)) || 0),
+        versionName: verStr
+      },
+      layers,
+      styles,
+      editorVersion: o.editorVersion
+    };
+
+    if (stats.dropped) warn(stats.dropped + ' tombol dilewati karena fungsinya tidak ada di ZL2.');
+    if (stats.clamped) warn(stats.clamped + ' tombol berada di luar layar referensi dan ditempel ke tepi.');
+
+    return {
+      zl2, warnings, stats: Object.assign(stats, { styles: styles.length, layers: layers.length }),
+      meta: { screenW: SW, screenH: SH, dpi: o.dpi, density, scale }
+    };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  Deteksi launcher                                                   */
+  /* ------------------------------------------------------------------ */
+
+  const MAX_ITEMS = 3000;
+  const isObj = (d) => !!d && typeof d === 'object' && !Array.isArray(d);
+
+  /**
+   * Daftar format yang dikenali. Urutan penting: yang lebih spesifik taruh di atas.
+   * `format` menentukan jalur pemrosesan: 'zl1' (dikonversi dulu) atau 'zl2' (dipakai langsung).
+   * Untuk launcher baru yang strukturnya mirip salah satunya, cukup tambah entri
+   * lewat registerLauncher() / langsung di array ini.
+   */
+  const LAUNCHERS = [
+    {
+      id: 'zl2', label: 'Zalith Launcher 2', format: 'zl2',
+      test: (d) => isObj(d) && isObj(d.info) && Array.isArray(d.layers)
+    },
+    {
+      id: 'zl1', label: 'Zalith Launcher 1 / PojavLauncher', format: 'zl1',
+      test: (d) => isObj(d) && Array.isArray(d.mControlDataList)
+    }
+  ];
+  function registerLauncher(def) {
+    if (!def || !def.id || !def.label || typeof def.test !== 'function' || (def.format !== 'zl1' && def.format !== 'zl2')) {
+      throw new Error('registerLauncher: butuh {id, label, format: "zl1"|"zl2", test(fn)}');
+    }
+    LAUNCHERS.unshift(def);
+  }
+
+  function detect(data) {
+    if (!isObj(data)) return { ok: false, launcher: 'unknown', label: 'Tidak dikenali', format: null, reason: 'Isi file harus berupa JSON object.' };
+    for (const L of LAUNCHERS) {
+      let hit = false;
+      try { hit = !!L.test(data); } catch (e) { hit = false; }
+      if (!hit) continue;
+      if (L.format === 'zl1' && data.mControlDataList && data.mControlDataList.length > MAX_ITEMS) {
+        return { ok: false, launcher: L.id, label: L.label, format: L.format, reason: 'Jumlah tombol terlalu banyak (maks ' + MAX_ITEMS + ').' };
+      }
+      return { ok: true, launcher: L.id, label: L.label, format: L.format };
+    }
+    return { ok: false, launcher: 'unknown', label: 'Tidak dikenali', format: null, reason: 'Format tidak dikenali. Yang didukung: ' + LAUNCHERS.map((l) => l.label).join(', ') + '.' };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  Metadata: nama, pembuat, ringkasan, deskripsi otomatis             */
+  /* ------------------------------------------------------------------ */
+
+  const PLACEHOLDER = /^(|-|--|\.|unknown|none|null|n\/a|anonymous|anonim|tanpa nama)$/i;
+  const isPlaceholder = (v) => PLACEHOLDER.test(String(v == null ? '' : v).trim());
+
+  function cleanName(v, max) {
+    if (v == null) return '';
+    if (typeof v === 'object') v = v.default;
+    v = String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim();
+    return v.slice(0, max || 40).trim();
+  }
+  function infoOf(data) { return (isObj(data.info) ? data.info : (isObj(data.mControlInfoDataList) ? data.mControlInfoDataList : {})); }
+  function findAuthor(data) {
+    const a = cleanName(infoOf(data).author, 40);
+    return isPlaceholder(a) ? '' : a;
+  }
+  function findTitle(data, filename) {
+    let t = cleanName(infoOf(data).name, 60);
+    if (isPlaceholder(t)) t = cleanName(String(filename || '').replace(/\.json$/i, '').replace(/_+/g, ' '), 60);
+    return t || 'Control tanpa nama';
+  }
+
+  function summarize(zl2) {
+    const s = { layers: 0, buttons: 0, joysticks: 0, hiddenLayers: 0, styles: (zl2.styles || []).length, swipe: 0, toggle: 0, keys: [], events: [] };
+    const keys = new Set(), evs = new Set();
+    (zl2.layers || []).forEach((L) => {
+      s.layers++;
+      if (L.hide) s.hiddenLayers++;
+      (L.normalButtons || []).forEach((b) => {
+        s.buttons++;
+        if (b.isSwipple) s.swipe++;
+        if (b.isToggleable) s.toggle++;
+        (b.clickEvents || []).forEach((e) => {
+          if (!e) return;
+          if (e.type === 'key') keys.add(String(e.key).replace(/^GLFW_KEY_/, ''));
+          else if (e.type === 'launcher_event') evs.add(String(e.key));
+        });
+      });
+      s.joysticks += (L.joystickButtons || []).length;
+    });
+    s.keys = Array.from(keys);
+    s.events = Array.from(evs);
+    return s;
+  }
+
+  const EVENT_WORDS = {
+    GLFW_MOUSE_BUTTON_LEFT: 'klik kiri', GLFW_MOUSE_BUTTON_RIGHT: 'klik kanan', GLFW_MOUSE_BUTTON_MIDDLE: 'klik tengah',
+    'launcher.event.scroll_up': 'scroll atas', 'launcher.event.scroll_down': 'scroll bawah', 'launcher.event.switch_ime': 'keyboard layar'
+  };
+
+  function describe(det, s, extra) {
+    extra = extra || {};
+    const out = [];
+    out.push('Layout kontrol untuk ' + det.label + ' dengan ' + s.buttons + ' tombol' + (s.joysticks ? ' dan ' + s.joysticks + ' joystick' : '') +
+      ', tersusun dalam ' + s.layers + ' layer' + (s.hiddenLayers ? ' (' + s.hiddenLayers + ' layer tersembunyi yang dibuka lewat tombol drawer)' : '') + '.');
+    const K = new Set(s.keys), f = [];
+    if (['W', 'A', 'S', 'D'].every((k) => K.has(k))) f.push('gerak (W A S D)');
+    if (K.has('SPACE')) f.push('lompat');
+    if (K.has('LEFT_SHIFT')) f.push('jongkok');
+    if (K.has('LEFT_CONTROL')) f.push('lari');
+    if (K.has('E')) f.push('inventori');
+    if (K.has('Q')) f.push('buang item');
+    if (K.has('T') || K.has('ENTER')) f.push('chat');
+    if (K.has('ESCAPE')) f.push('jeda');
+    if (['1', '2', '3', '4', '5', '6', '7', '8', '9'].filter((k) => K.has(k)).length >= 5) f.push('hotbar angka');
+    if (s.keys.some((k) => /^F\d+$/.test(k))) f.push('tombol F');
+    if (f.length) out.push('Mencakup ' + f.join(', ') + '.');
+    const ev = s.events.map((e) => EVENT_WORDS[e]).filter(Boolean);
+    if (ev.length) out.push('Aksi launcher: ' + ev.join(', ') + '.');
+    if (s.swipe || s.toggle) out.push((s.swipe ? s.swipe + ' tombol bisa digeser' : '') + (s.swipe && s.toggle ? ' dan ' : '') + (s.toggle ? s.toggle + ' tombol bersifat toggle' : '') + '.');
+    if (det.format === 'zl1') {
+      out.push('File ini berformat ZL1/Pojav, jadi perlu dikonversi dulu ke ZL2 lewat Converter sebelum diimpor ke Zalith Launcher 2.' +
+        (extra.dropped ? ' ' + extra.dropped + ' tombol tanpa padanan di ZL2 akan dilewati saat konversi.' : ''));
+    } else {
+      out.push('File sudah berformat ZL2 dan bisa langsung diimpor lewat pengelola layout kontrol.');
+    }
+    return out.join(' ');
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  Tata letak untuk pratinjau & thumbnail                             */
+  /* ------------------------------------------------------------------ */
+
+  const layerKey = (L, i) => (L && L.uuid) || ('layer-' + i);
+
+  function dimPx(sz, axis, scr) {
+    const pct = sz[axis + 'Percentage'], ref = sz[axis + 'Reference'], dp = sz[axis + 'Dp'];
+    if (typeof pct === 'number' && isFinite(pct) && (sz.type === 'percentage' || typeof dp !== 'number')) {
+      return pct / 10000 * (ref === 'screen_width' ? scr.w : scr.h);
+    }
+    if (typeof dp === 'number' && isFinite(dp)) return dp * scr.density;
+    return 0.08 * scr.h;
+  }
+
+  /** scr = {w,h,density}; layerOn = {[layerKey]: bool} atau null (-> semua layer yang tidak hide). */
+  function layout(zl2, scr, mode, layerOn) {
+    const styles = {};
+    (zl2.styles || []).forEach((s) => { if (s && s.uuid) styles[s.uuid] = s; });
+    const vis = (v) => !v || v === 'always' || v === mode;
+    const out = [];
+    (zl2.layers || []).forEach((L, i) => {
+      const on = layerOn ? !!layerOn[layerKey(L, i)] : !L.hide;
+      if (!on || !vis(L.visibilityType)) return;
+      (L.normalButtons || []).forEach((b) => {
+        if (!b || !vis(b.visibilityType)) return;
+        const sz = b.buttonSize || {};
+        const w = dimPx(sz, 'width', scr), h = dimPx(sz, 'height', scr), p = b.position || {};
+        const st = styles[b.buttonStyle];
+        out.push({
+          kind: 'btn', w, h,
+          x: num(p.x) / 10000 * Math.max(0, scr.w - w), y: num(p.y) / 10000 * Math.max(0, scr.h - h),
+          text: b.text && b.text.default != null ? String(b.text.default) : '',
+          style: st && st.lightStyle ? st.lightStyle : null,
+          events: Array.isArray(b.clickEvents) ? b.clickEvents : []
+        });
+      });
+      (L.joystickButtons || []).forEach((j) => {
+        const size = typeof j.sizePercentage === 'number' ? j.sizePercentage / 10000 * scr.h : 0.2 * scr.h, p = j.position || {};
+        out.push({ kind: 'joy', w: size, h: size, x: num(p.x) / 10000 * Math.max(0, scr.w - size), y: num(p.y) / 10000 * Math.max(0, scr.h - size) });
+      });
+    });
+    return out;
+  }
+
+  /** Kotak mini (per-mil) untuk kartu daftar: [x, y, w, h, isJoystick]. */
+  function thumbOf(zl2) {
+    const scr = { w: PREVIEW_SCREEN.w, h: PREVIEW_SCREEN.h, density: PREVIEW_SCREEN.dpi / 160 };
+    return layout(zl2, scr, 'in_game', null).slice(0, 120).map((it) => [
+      Math.round(it.x / scr.w * 1000), Math.round(it.y / scr.h * 1000),
+      Math.max(4, Math.round(it.w / scr.w * 1000)), Math.max(4, Math.round(it.h / scr.h * 1000)), it.kind === 'joy' ? 1 : 0
+    ]);
+  }
+
+  /** ZL1 -> hasil konversi, ZL2 -> apa adanya; selalu {zl2, warnings, stats, meta} untuk layar pratinjau. */
+  function toZL2(data, det) {
+    det = det || detect(data);
+    if (!det.ok) throw new Error(det.reason);
+    if (det.format === 'zl2') {
+      return { zl2: data, warnings: [], stats: null, meta: { screenW: PREVIEW_SCREEN.w, screenH: PREVIEW_SCREEN.h, dpi: PREVIEW_SCREEN.dpi, density: PREVIEW_SCREEN.dpi / 160, scale: 100 } };
+    }
+    return convert(data, { screenW: PREVIEW_SCREEN.w, screenH: PREVIEW_SCREEN.h, dpi: PREVIEW_SCREEN.dpi });
+  }
+
+  /** Satu pintu untuk server & form unggah: deteksi + metadata + ringkasan + deskripsi + thumbnail. */
+  function analyze(data, opts) {
+    opts = opts || {};
+    const det = detect(data);
+    if (!det.ok) throw new Error(det.reason);
+    const conv = toZL2(data, det);
+    const s = summarize(conv.zl2);
+    const dropped = conv.stats ? conv.stats.dropped : 0;
+    return {
+      detect: det,
+      title: findTitle(data, opts.filename),
+      author: findAuthor(data),
+      stats: {
+        buttons: s.buttons, layers: s.layers, hiddenLayers: s.hiddenLayers, joysticks: s.joysticks, styles: s.styles,
+        swipe: s.swipe, toggle: s.toggle, keyCount: s.keys.length, keys: s.keys.slice(0, 30), events: s.events, dropped
+      },
+      description: describe(det, s, { dropped }),
+      thumb: thumbOf(conv.zl2)
+    };
+  }
+
+  return {
+    convert, evalExpr, glfwName, DEFAULT_SPECIAL, SPECIAL_LABELS, DEFAULT_OPTIONS, SCREEN_PRESETS, PREVIEW_SCREEN,
+    LAUNCHERS, registerLauncher, detect, analyze, toZL2, layout, layerKey, thumbOf, summarize, describe,
+    cleanName, isPlaceholder, findAuthor, findTitle
+  };
+});
