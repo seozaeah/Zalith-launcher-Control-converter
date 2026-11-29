@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#dfe6ff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1a1640" media="(prefers-color-scheme: dark)">
-<meta name="description" content="Unggah layout kontrol Zalith Launcher 2, Zalith Launcher 1, PojavLauncher, atau DroidBridge buatan Anda supaya bisa dilihat dan diunduh orang lain.">
+<meta name="description" content="Unggah layout kontrol buatan Anda dari launcher mana pun (Zalith Launcher, PojavLauncher, DroidBridge, dll.) supaya bisa dilihat dan diunduh orang lain.">
 <meta property="og:title" content="Unggah Control · Zalith Control">
 <meta property="og:description" content="Unggah layout kontrol Zalith Launcher 2, Zalith Launcher 1, PojavLauncher, atau DroidBridge buatan Anda supaya bisa dilihat dan diunduh orang lain.">
 <meta property="og:type" content="website">
@@ -56,10 +56,14 @@
           <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 27V9m0 0l-7 7m7-7l7 7M7 27v4a2 2 0 002 2h22a2 2 0 002-2v-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <em class="tag">.JSON</em>
           <strong id="dropTitle">Pilih file atau seret ke sini</strong>
-          <span id="dropSub">Control Zalith Launcher 2 / 1, PojavLauncher, atau DroidBridge</span>
+          <span id="dropSub">Control dari launcher mana pun — format dikenali otomatis</span>
           <input type="file" id="file" accept=".json,application/json">
         </label>
         <p class="msg-error" id="upErr" role="alert" hidden></p>
+        <div class="detect" id="upDetect" aria-live="polite" hidden>
+          <span id="upTags"></span>
+          <p class="hint" id="upScope"></p>
+        </div>
 
         <div class="actions" style="margin-top:18px">
           <button class="btn primary" id="send" type="button" disabled>Unggah</button>
@@ -93,14 +97,14 @@
   var U = window.ZLUI, $ = U.$, Z = window.ZLConv;
   var MAX_CHARS = 1500000;
   var DROP_TITLE = 'Pilih file atau seret ke sini';
-  var DROP_SUB = 'Control Zalith Launcher 2 / 1, PojavLauncher, atau DroidBridge';
+  var DROP_SUB = 'Control dari launcher mana pun — format dikenali otomatis';
 
   var up = { text: '', name: '' };
   var authorEl = $('author'), sendBtn = $('send');
   function upErr(msg) { var e = $('upErr'); e.textContent = msg || ''; e.hidden = !msg; }
 
   function pickFile(f) {
-    $('upDone').hidden = true; $('upStatus').textContent = ''; up.text = ''; sendBtn.disabled = true;
+    $('upDone').hidden = true; $('upStatus').textContent = ''; up.text = ''; sendBtn.disabled = true; $('upDetect').hidden = true;
     if (f.size > MAX_CHARS) { upErr('File terlalu besar (maksimal ±1,5 MB).'); return; }
     f.text().then(function (t) {
       var data;
@@ -109,11 +113,16 @@
       var a;
       try { a = Z.analyze(data, { filename: f.name }); }
       catch (e) { upErr(e.message); return; }
-      if (a.stats.buttons + a.stats.joysticks === 0) { upErr('Layout kontrol kosong — tidak ada tombol yang bisa ditampilkan.'); return; }
+      // Format yang dikenal wajib punya tombol. JSON launcher lain ('other') tidak punya struktur yang bisa dihitung.
+      if (a.detect.format !== 'other' && a.stats.buttons + a.stats.joysticks === 0) { upErr('Layout kontrol kosong — tidak ada tombol yang bisa ditampilkan.'); return; }
       upErr('');
       up.text = t; up.name = f.name;
       $('dropTitle').textContent = f.name;
-      $('dropSub').textContent = 'Terdeteksi: ' + a.detect.label + ' · ' + a.stats.buttons + ' tombol' + (a.author ? ' · pembuat di file: ' + a.author : '');
+      $('dropSub').textContent = 'Terdeteksi: ' + a.detect.label +
+        (a.detect.format === 'other' ? '' : ' · ' + a.stats.buttons + ' tombol') + (a.author ? ' · pembuat di file: ' + a.author : '');
+      $('upTags').replaceChildren(U.launcherTags(a.compat, 'lg'));
+      $('upScope').textContent = a.scope.text;
+      $('upDetect').hidden = false;
       authorEl.placeholder = a.author ? 'Dari file: ' + a.author : 'pengguna launcher';
       sendBtn.disabled = false;
     }, function () { upErr('File tidak bisa dibaca.'); });
@@ -136,7 +145,7 @@
       $('upStatus').textContent = d.duplicate ? 'File yang sama sudah ada di daftar.' : 'Berhasil diunggah.';
       $('upLink').href = '/c/' + encodeURIComponent(d.id);
       $('upDone').hidden = false;
-      up.text = ''; $('dropTitle').textContent = DROP_TITLE; $('dropSub').textContent = DROP_SUB;
+      up.text = ''; $('dropTitle').textContent = DROP_TITLE; $('dropSub').textContent = DROP_SUB; $('upDetect').hidden = true;
       authorEl.value = ''; authorEl.placeholder = 'Opsional';
     }, function (e) {
       $('upStatus').textContent = ''; upErr(e.message); sendBtn.disabled = false;

@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#dfe6ff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1a1640" media="(prefers-color-scheme: dark)">
-<meta name="description" content="Kumpulan layout kontrol Zalith Launcher, PojavLauncher, dan DroidBridge Launcher buatan pengguna. Lihat pratinjau, beri rating, lalu unduh.">
+<meta name="description" content="Kumpulan layout kontrol Zalith Launcher, PojavLauncher, DroidBridge, dan launcher lain buatan pengguna. Lihat pratinjau, beri rating, lalu unduh.">
 <meta property="og:title" content="Download Control · Zalith Control">
 <meta property="og:description" content="Kumpulan layout kontrol Zalith Launcher, PojavLauncher, dan DroidBridge Launcher buatan pengguna. Lihat pratinjau, beri rating, lalu unduh.">
 <meta property="og:type" content="website">
@@ -78,7 +78,6 @@
 (function () {
   'use strict';
   var U = window.ZLUI, $ = U.$, h = U.h;
-  var BADGE = { zl1: 'ZL1 / Pojav', zl2: 'ZL2', droidbridge: 'DroidBridge' };
   var EMPTY = {
     new: 'Belum ada control. Jadilah yang pertama mengunggah.',
     old: 'Belum ada control. Jadilah yang pertama mengunggah.',
@@ -92,7 +91,7 @@
 
   function card(it) {
     var th = U.thumb(it.thumb);
-    th.appendChild(h('span', { class: 'badge ' + it.launcher, text: BADGE[it.launcher] || it.launcherLabel }));
+    th.appendChild(U.launcherTags(U.compatOf(it)));
     var rated = it.ratingCount > 0;
     return h('a', { class: 'card', href: '/c/' + encodeURIComponent(it.id) },
       th,

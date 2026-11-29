@@ -153,7 +153,6 @@
   'use strict';
   var U = window.ZLUI, $ = U.$, h = U.h, Z = window.ZLConv;
   var ID_RE = /^[A-Za-z0-9_-]{6,24}$/;
-  var BADGE = { zl1: 'ZL1 / Pojav', zl2: 'ZL2', droidbridge: 'DroidBridge' };
   var JSON_FIRST = 300, JSON_STEP = 1500;   // jumlah baris JSON yang ditampilkan awal / tiap klik "lebih banyak"
   var state = { c: null, zl2: null, meta: null, mode: 'in_game', layerOn: {}, mine: 0 };
 
@@ -276,26 +275,31 @@
   function fill(raw) {
     var c = state.c;
     var ver = Z.findVersion(raw);
+    var compat = U.compatOf(c), sc = Z.scopeOf(compat), isOther = c.format === 'other';
 
     document.title = c.title + ' · Zalith Control';
     $('title').textContent = c.title;
     $('byline').replaceChildren(
       h('span', { text: 'oleh ' + c.author }),
-      h('span', { class: 'badge ' + c.launcher, text: BADGE[c.launcher] || c.launcherLabel }),
+      U.launcherTags(compat),
       h('span', { class: 'muted', text: U.fmtDate(c.createdAt) })
     );
 
     $('about').textContent = c.description;
     var sl = $('stats'); sl.replaceChildren();
-    [['Tombol', c.stats.buttons], ['Layer', c.stats.layers], ['Joystick', c.stats.joysticks], ['Diunduh', c.downloads]].forEach(function (p, i) {
-      sl.appendChild(h('div', { class: 'stat' }, h('dd', { id: i === 3 ? 'dlCount' : null, text: String(p[1]) }), h('dt', { text: p[0] })));
+    (isOther
+      ? [['Diunduh', c.downloads], ['Ukuran', fmtSize(c.sizeBytes)]]
+      : [['Tombol', c.stats.buttons], ['Layer', c.stats.layers], ['Joystick', c.stats.joysticks], ['Diunduh', c.downloads]]
+    ).forEach(function (p) {
+      sl.appendChild(h('div', { class: 'stat' }, h('dd', { id: p[0] === 'Diunduh' ? 'dlCount' : null, text: String(p[1]) }), h('dt', { text: p[0] })));
     });
 
     var fmtVer = ver.format != null ? (c.format === 'zl2' ? 'editor v' : 'format v') + ver.format : '';
     $('info').replaceChildren(
       row('Dibuat oleh', c.author),
       row('Versi', ver.name || '–'),
-      row('Launcher', (c.launcherLabel || '–') + (fmtVer ? ' · ' + fmtVer : '')),
+      row('Launcher', (compat.length ? compat.map(Z.labelOfLauncher).join(', ') : (c.launcherLabel || '–')) + (fmtVer ? ' · ' + fmtVer : '')),
+      row('Cakupan', sc.text),
       row('Diunggah', U.fmtDate(c.createdAt) || '–'),
       row('Ukuran file', fmtSize(c.sizeBytes))
     );
@@ -304,10 +308,14 @@
     paintScore(); buildRate();
 
     $('dl').href = '/api/controls/' + id + '/download';
-    $('dlHint').textContent = c.format !== 'zl2'
-      ? 'File ini berformat ' + (c.format === 'droidbridge' ? 'DroidBridge' : 'ZL1 / Pojav') + '. Konversi dulu ke ZL2 kalau akan dipakai di Zalith Launcher 2.'
-      : 'File berformat ZL2, bisa langsung diimpor lewat pengelola layout kontrol.';
-    if (c.format !== 'zl2') { $('conv').href = '/converter?from=' + id; $('conv').hidden = false; }
+    var HINT = {
+      zl2: 'File berformat ZL2, bisa langsung diimpor lewat pengelola layout kontrol.',
+      zl1: 'Format ZL1 / Pojav: langsung bisa dipakai di PojavLauncher dan Zalith Launcher 1. Konversi dulu ke ZL2 kalau akan dipakai di Zalith Launcher 2.',
+      droidbridge: 'Format DroidBridge: dipakai langsung di DroidBridge Launcher. Konversi dulu ke ZL2 kalau akan dipakai di Zalith Launcher 2.',
+      other: 'Format file ini belum dikenali, jadi tidak bisa dikonversi. Unduh dan pakai di launcher asalnya.'
+    };
+    $('dlHint').textContent = HINT[c.format] || HINT.other;
+    if (c.format === 'zl1' || c.format === 'droidbridge') { $('conv').href = '/converter?from=' + id; $('conv').hidden = false; }
     $('dl').addEventListener('click', function () {
       state.c.downloads++; var el = $('dlCount'); if (el) el.textContent = String(state.c.downloads);
     });
@@ -326,13 +334,17 @@
     })
   ]).then(function (res) {
     state.c = res[0]; state.mine = res[0].mine || 0;
-    var conv;
-    try { conv = Z.toZL2(res[1]); } catch (e) { throw new Error('Isi file tidak bisa dibaca: ' + e.message); }
-    state.zl2 = conv.zl2; state.meta = conv.meta;
-    conv.zl2.layers.forEach(function (L, i) { state.layerOn[Z.layerKey(L, i)] = !L.hide; });
-    fill(res[1]); render();
+    var conv = null;
+    // JSON dari launcher yang tidak dikenali tidak punya pratinjau; bagian lainnya tetap tampil.
+    if (res[0].format !== 'other') {
+      try { conv = Z.toZL2(res[1]); } catch (e) { throw new Error('Isi file tidak bisa dibaca: ' + e.message); }
+      state.zl2 = conv.zl2; state.meta = conv.meta;
+      conv.zl2.layers.forEach(function (L, i) { state.layerOn[Z.layerKey(L, i)] = !L.hide; });
+    }
+    fill(res[1]);
+    if (conv) render();
     $('sec-state').hidden = true;
-    ['sec-preview', 'sec-about', 'sec-json', 'sec-rate', 'sec-get'].forEach(function (sid) { var el = $(sid); el.hidden = false; U.enter(el); });
+    (conv ? ['sec-preview', 'sec-about', 'sec-json', 'sec-rate', 'sec-get'] : ['sec-about', 'sec-json', 'sec-rate', 'sec-get']).forEach(function (sid) { var el = $(sid); el.hidden = false; U.enter(el); });
     U.refresh();
   }, function (e) { fail(e.message); });
 
