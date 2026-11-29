@@ -32,7 +32,7 @@
   <div class="hero-copy">
     <h1 class="split">Download <mark>Control</mark></h1>
     <p class="lede">Layout kontrol buatan pengguna. Pilih salah satu untuk melihat pratinjau, memberi rating, lalu mengunduhnya.</p>
-    <div class="btn-row"><a class="btn primary" href="#sec-upload">Unggah control Anda <span aria-hidden="true">↓</span></a></div>
+    <div class="btn-row"><a class="btn primary" href="/upload">Unggah control Anda <span aria-hidden="true">→</span></a></div>
   </div>
 </header>
 
@@ -60,39 +60,6 @@
       </div>
     </section>
 
-    <section class="panel cp" id="sec-upload" aria-labelledby="h-up">
-      <header class="p-head">
-        <span class="num" aria-hidden="true">↑</span>
-        <h2 id="h-up" class="split">Unggah control</h2>
-        <p class="p-sub">Dua isian saja: nama dan file .json. Format dikenali otomatis.</p>
-      </header>
-      <div class="p-body">
-        <div class="field">
-          <label for="author">Nama pembuat</label>
-          <input type="text" id="author" maxlength="40" autocomplete="nickname" placeholder="Opsional">
-        </div>
-        <p class="hint" id="authorHint">Kosong? Nama dicari di dalam file. Kalau tidak ada, dipakai “pengguna launcher”.</p>
-
-        <label class="drop" id="drop" for="file" style="margin-top:18px">
-          <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 27V9m0 0l-7 7m7-7l7 7M7 27v4a2 2 0 002 2h22a2 2 0 002-2v-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <em class="tag">.JSON</em>
-          <strong id="dropTitle">Pilih file atau seret ke sini</strong>
-          <span id="dropSub">Control Zalith Launcher 2, Zalith Launcher 1, atau PojavLauncher</span>
-          <input type="file" id="file" accept=".json,application/json">
-        </label>
-        <p class="msg-error" id="upErr" role="alert" hidden></p>
-
-        <div class="actions" style="margin-top:18px">
-          <button class="btn primary" id="send" type="button" disabled>Unggah</button>
-        </div>
-        <p class="status" id="upStatus" role="status"></p>
-        <div class="actions" id="upDone" hidden>
-          <a class="btn" id="upLink" href="/control">Buka halaman control</a>
-        </div>
-        <p class="hint">Setelah diunggah, control bisa dilihat dan diunduh siapa pun yang punya link-nya.</p>
-      </div>
-    </section>
-
   </main>
 </div>
 
@@ -110,8 +77,7 @@
 <script>
 (function () {
   'use strict';
-  var U = window.ZLUI, $ = U.$, h = U.h, Z = window.ZLConv;
-  var MAX_CHARS = 1500000;
+  var U = window.ZLUI, $ = U.$, h = U.h;
   var BADGE = { zl1: 'ZL1 / Pojav', zl2: 'ZL2' };
   var EMPTY = {
     new: 'Belum ada control. Jadilah yang pertama mengunggah.',
@@ -184,57 +150,6 @@
     qTimer = setTimeout(function () { st.q = $('q').value.trim(); load(true); }, 300);
   });
   more.addEventListener('click', function () { st.page++; load(false); });
-
-  /* ---------- unggah (2 isian: nama + file) ---------- */
-  var up = { text: '', name: '' };
-  var authorEl = $('author'), sendBtn = $('send');
-  function upErr(msg) { var e = $('upErr'); e.textContent = msg || ''; e.hidden = !msg; }
-
-  function pickFile(f) {
-    $('upDone').hidden = true; $('upStatus').textContent = ''; up.text = ''; sendBtn.disabled = true;
-    if (f.size > MAX_CHARS) { upErr('File terlalu besar (maksimal ±1,5 MB).'); return; }
-    f.text().then(function (t) {
-      var data;
-      try { data = JSON.parse(String(t).replace(/^\uFEFF/, '')); }
-      catch (e) { upErr('File ini bukan JSON yang valid.'); return; }
-      var a;
-      try { a = Z.analyze(data, { filename: f.name }); }
-      catch (e) { upErr(e.message); return; }
-      if (a.stats.buttons + a.stats.joysticks === 0) { upErr('Layout kontrol kosong — tidak ada tombol yang bisa ditampilkan.'); return; }
-      upErr('');
-      up.text = t; up.name = f.name;
-      $('dropTitle').textContent = f.name;
-      $('dropSub').textContent = 'Terdeteksi: ' + a.detect.label + ' · ' + a.stats.buttons + ' tombol' + (a.author ? ' · pembuat di file: ' + a.author : '');
-      authorEl.placeholder = a.author ? 'Dari file: ' + a.author : 'pengguna launcher';
-      sendBtn.disabled = false;
-    }, function () { upErr('File tidak bisa dibaca.'); });
-  }
-  $('file').addEventListener('change', function (e) {
-    var f = e.target.files && e.target.files[0]; if (!f) return;
-    pickFile(f); e.target.value = '';
-  });
-  var drop = $('drop');
-  ['dragenter', 'dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
-  ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
-  drop.addEventListener('drop', function (e) {
-    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f) pickFile(f);
-  });
-
-  sendBtn.addEventListener('click', function () {
-    if (!up.text) return;
-    sendBtn.disabled = true; upErr(''); $('upStatus').textContent = 'Mengunggah…';
-    U.api('/api/controls', { method: 'POST', body: { author: authorEl.value, filename: up.name, content: up.text } }).then(function (d) {
-      $('upStatus').textContent = d.duplicate ? 'File yang sama sudah ada di daftar.' : 'Berhasil diunggah.';
-      $('upLink').href = '/c/' + encodeURIComponent(d.id);
-      $('upDone').hidden = false;
-      up.text = ''; $('dropTitle').textContent = 'Pilih file atau seret ke sini';
-      $('dropSub').textContent = 'Control Zalith Launcher 2, Zalith Launcher 1, atau PojavLauncher';
-      authorEl.value = ''; authorEl.placeholder = 'Opsional';
-      if (st.sort !== 'new') selectTab($('tab-new'), false); else load(true, true);
-    }, function (e) {
-      $('upStatus').textContent = ''; upErr(e.message); sendBtn.disabled = false;
-    });
-  });
 
   U.boot();
   grid.setAttribute('aria-labelledby', 'tab-new');
