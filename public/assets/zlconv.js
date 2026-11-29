@@ -717,6 +717,33 @@
       test: (d) => isDroidBridge(d)
     }
   ];
+  /**
+   * Launcher yang dikenal & siapa saja yang bisa memakai satu format APA ADANYA (tanpa konversi).
+   *  - format ZL1  = format kontrol PojavLauncher, dipakai juga Zalith Launcher 1
+   *  - format ZL2  = hanya Zalith Launcher 2
+   *  - DroidBridge = hanya DroidBridge Launcher
+   *  - other       = JSON dari launcher yang belum dikenali (boleh diunggah, tanpa pratinjau/konversi)
+   */
+  const LAUNCHER_META = {
+    pojav: { id: 'pojav', label: 'PojavLauncher', short: 'PJ' },
+    zl1: { id: 'zl1', label: 'Zalith Launcher 1', short: 'ZL1' },
+    zl2: { id: 'zl2', label: 'Zalith Launcher 2', short: 'ZL2' },
+    droidbridge: { id: 'droidbridge', label: 'DroidBridge Launcher', short: 'DB' },
+    other: { id: 'other', label: 'Launcher lain', short: '?' }
+  };
+  const COMPAT = { zl1: ['pojav', 'zl1'], zl2: ['zl2'], droidbridge: ['droidbridge'], other: [] };
+  const compatFor = (id) => (COMPAT[id] || []).slice();
+  const labelOfLauncher = (id) => (LAUNCHER_META[id] ? LAUNCHER_META[id].label : String(id));
+
+  /** 'global' = bisa dipakai beberapa launcher, 'launcher' = khusus satu launcher, 'unknown' = format belum dikenali. */
+  function scopeOf(compat) {
+    const c = Array.isArray(compat) ? compat.filter((x) => LAUNCHER_META[x] && x !== 'other') : [];
+    const names = c.map(labelOfLauncher);
+    if (c.length > 1) return { scope: 'global', text: 'Global · bisa dipakai di ' + names.join(', ') };
+    if (c.length === 1) return { scope: 'launcher', text: 'Khusus ' + names[0] };
+    return { scope: 'unknown', text: 'Launcher lain · format belum dikenali, tanpa pratinjau & konversi' };
+  }
+
   function registerLauncher(def) {
     if (!def || !def.id || !def.label || typeof def.test !== 'function' || (def.format !== 'zl1' && def.format !== 'zl2' && def.format !== 'droidbridge')) {
       throw new Error('registerLauncher: butuh {id, label, format: "zl1"|"zl2"|"droidbridge", test(fn)}');
@@ -724,8 +751,17 @@
     LAUNCHERS.unshift(def);
   }
 
-  function detect(data) {
-    if (!isObj(data)) return { ok: false, launcher: 'unknown', label: 'Tidak dikenali', format: null, reason: 'Isi file harus berupa JSON object.' };
+  const otherDet = () => ({ ok: true, launcher: 'other', label: LAUNCHER_META.other.label, format: 'other', compat: [] });
+
+  /** opts.loose = true: JSON object/array berisi apa pun lolos sebagai launcher 'other' (dipakai upload, bukan converter). */
+  function detect(data, opts) {
+    const loose = !!(opts && opts.loose);
+    if (!isObj(data)) {
+      if (loose && Array.isArray(data)) {
+        return data.length ? otherDet() : { ok: false, launcher: 'unknown', label: 'Tidak dikenali', format: null, reason: 'File JSON kosong — tidak ada data untuk disimpan.' };
+      }
+      return { ok: false, launcher: 'unknown', label: 'Tidak dikenali', format: null, reason: 'Isi file harus berupa JSON object.' };
+    }
     for (const L of LAUNCHERS) {
       let hit = false;
       try { hit = !!L.test(data); } catch (e) { hit = false; }
@@ -734,7 +770,10 @@
       if (count > MAX_ITEMS) {
         return { ok: false, launcher: L.id, label: L.label, format: L.format, reason: 'Jumlah tombol terlalu banyak (maks ' + MAX_ITEMS + ').' };
       }
-      return { ok: true, launcher: L.id, label: L.label, format: L.format };
+      return { ok: true, launcher: L.id, label: L.label, format: L.format, compat: L.compat ? L.compat.slice() : compatFor(L.id) };
+    }
+    if (loose) {
+      return Object.keys(data).length ? otherDet() : { ok: false, launcher: 'unknown', label: 'Tidak dikenali', format: null, reason: 'File JSON kosong — tidak ada data untuk disimpan.' };
     }
     return { ok: false, launcher: 'unknown', label: 'Tidak dikenali', format: null, reason: 'Format tidak dikenali. Yang didukung: ' + LAUNCHERS.map((l) => l.label).join(', ') + '.' };
   }
@@ -754,7 +793,10 @@
   }
   function infoOf(data) {
     if (isDroidBridge(data)) return { name: data.name, author: data.author };
-    return (isObj(data.info) ? data.info : (isObj(data.mControlInfoDataList) ? data.mControlInfoDataList : {}));
+    if (isObj(data.info)) return data.info;
+    if (isObj(data.mControlInfoDataList)) return data.mControlInfoDataList;
+    // launcher lain: coba field umum
+    return isObj(data) ? { name: data.name || data.title, author: data.author || data.creator } : {};
   }
   function findAuthor(data) {
     const a = cleanName(infoOf(data).author, 40);
@@ -905,13 +947,27 @@
   /** Satu pintu untuk server & form unggah: deteksi + metadata + ringkasan + deskripsi + thumbnail. */
   function analyze(data, opts) {
     opts = opts || {};
-    const det = detect(data);
+    const det = detect(data, { loose: true });
     if (!det.ok) throw new Error(det.reason);
+
+    if (det.format === 'other') {
+      const keys = (isObj(data) ? Object.keys(data) : []).map((k) => cleanName(k, 24)).filter(Boolean).slice(0, 8);
+      return {
+        detect: det, compat: det.compat, scope: scopeOf(det.compat),
+        title: findTitle(data, opts.filename),
+        author: findAuthor(data),
+        stats: { buttons: 0, layers: 0, hiddenLayers: 0, joysticks: 0, styles: 0, swipe: 0, toggle: 0, keyCount: 0, keys: [], events: [], dropped: 0 },
+        description: 'File JSON dari launcher lain — formatnya belum dikenali, jadi pratinjau dan konversi ke ZL2 tidak tersedia. File tetap bisa diunduh apa adanya dan dipakai di launcher asalnya.' +
+          (keys.length ? ' Isi utama: ' + keys.join(', ') + '.' : ''),
+        thumb: []
+      };
+    }
+
     const conv = toZL2(data, det);
     const s = summarize(conv.zl2);
     const dropped = conv.stats ? conv.stats.dropped : 0;
     return {
-      detect: det,
+      detect: det, compat: det.compat, scope: scopeOf(det.compat),
       title: findTitle(data, opts.filename),
       author: findAuthor(data),
       stats: {
@@ -924,7 +980,8 @@
   }
 
   return {
-    convert, convertZL1, convertDroidBridge, isDroidBridge, evalExpr, glfwName, DEFAULT_SPECIAL, SPECIAL_LABELS, DEFAULT_OPTIONS, SCREEN_PRESETS, PREVIEW_SCREEN,
+    convert, convertZL1, convertDroidBridge, isDroidBridge, evalExpr, glfwName,
+    LAUNCHER_META, compatFor, scopeOf, labelOfLauncher, DEFAULT_SPECIAL, SPECIAL_LABELS, DEFAULT_OPTIONS, SCREEN_PRESETS, PREVIEW_SCREEN,
     LAUNCHERS, registerLauncher, detect, analyze, toZL2, layout, layerKey, thumbOf, summarize, describe,
     cleanName, isPlaceholder, findAuthor, findTitle, findVersion
   };

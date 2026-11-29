@@ -318,6 +318,20 @@ textarea { width: 100%; height: 220px; margin-top: 10px; font: 400 .76rem/1.45 v
 .badge.zl2 { background: var(--mint); }
 .badge.droidbridge { background: var(--blue); }
 .thumb .badge { position: absolute; left: 8px; top: 8px; }
+
+/* ---------- icon launcher (pengganti badge teks) ---------- */
+.ltags { display: inline-flex; align-items: center; gap: 4px; padding: 3px; background: var(--paper); border: 2px solid var(--ink); border-radius: 11px; box-shadow: var(--sh-xs); vertical-align: middle; }
+.thumb .ltags { position: absolute; left: 8px; top: 8px; }
+.lico { position: relative; flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; overflow: hidden; border: 1.5px solid var(--ink); border-radius: 7px; background: var(--yellow); }
+.lico img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; background: #fff; }
+.lico .fb { font: 700 .55rem/1 var(--f-mono); letter-spacing: .02em; color: var(--on-flat); }
+.lico.err img { display: none; }
+.lico.pojav { background: var(--pink); } .lico.zl2 { background: var(--mint); } .lico.droidbridge { background: var(--blue); } .lico.other { background: var(--violet); }
+.ltags.lg { padding: 4px; gap: 6px; border-radius: 14px; }
+.ltags.lg .lico { width: 34px; height: 34px; border-radius: 9px; }
+.ltags.lg .lico .fb { font-size: .72rem; }
+.detect { margin-top: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.detect .hint { margin: 0; }
 .c-title { font: 700 1.05rem/1.2 var(--f-display); margin: 2px 0 0; overflow-wrap: anywhere; }
 .c-by { margin: 0; font-size: .82rem; color: var(--muted); overflow-wrap: anywhere; }
 .c-by b { color: var(--fg); }
