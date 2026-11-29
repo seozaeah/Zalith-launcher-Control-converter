@@ -29,6 +29,45 @@
     return e;
   }
 
+  /* ---------- Icon launcher ----------
+   * Ganti URL di sini untuk mengubah icon. Kosong / gagal dimuat -> tampil singkatan 2 huruf berwarna. */
+  var ICONS = {
+    pojav: 'https://github.com/PojavLauncherTeam.png?size=64',
+    zl1: 'https://files.catbox.moe/ngw2nr.jpeg',
+    zl2: 'https://files.catbox.moe/3mwx82.png',
+    droidbridge: 'https://files.catbox.moe/39mfag.webp',
+    other: ''
+  };
+  var safeId = function (id) { return String(id == null ? 'other' : id).replace(/[^A-Za-z0-9_-]/g, '') || 'other'; };
+
+  function launcherIcon(id) {
+    id = safeId(id);
+    var meta = (Z && Z.LAUNCHER_META && Z.LAUNCHER_META[id]) || { label: id, short: '?' };
+    var el = h('span', { class: 'lico ' + id, role: 'img', 'aria-label': meta.label, title: meta.label },
+      h('span', { class: 'fb', 'aria-hidden': 'true', text: meta.short }));
+    if (ICONS[id]) {
+      var img = h('img', { src: ICONS[id], alt: '', decoding: 'async', loading: 'lazy', referrerpolicy: 'no-referrer' });
+      img.addEventListener('error', function () { el.classList.add('err'); });
+      el.appendChild(img);
+    }
+    return el;
+  }
+
+  /** Daftar launcher yang cocok untuk satu control (dokumen lama tanpa `compat` diturunkan dari `launcher`). */
+  function compatOf(item) {
+    if (item && Array.isArray(item.compat) && item.compat.length) return item.compat;
+    return (Z && Z.compatFor && item) ? Z.compatFor(item.launcher) : [];
+  }
+
+  /** Deretan icon: satu launcher -> satu icon; global -> beberapa icon; tidak dikenal -> icon 'other'. */
+  function launcherTags(compat, size) {
+    var list = compat && compat.length ? compat : ['other'];
+    var names = list.map(function (i) { return Z && Z.labelOfLauncher ? Z.labelOfLauncher(i) : String(i); }).join(', ');
+    var box = h('span', { class: 'ltags' + (size === 'lg' ? ' lg' : ''), role: 'group', 'aria-label': 'Launcher: ' + names });
+    list.forEach(function (i) { box.appendChild(launcherIcon(i)); });
+    return box;
+  }
+
   /* ---------- Lenis (smooth scroll) ---------- */
   var lenis = null;
   function initLenis() {
@@ -240,6 +279,7 @@
 
   root.ZLUI = {
     $: $, h: h, boot: boot, scrollTo: scrollTo, refresh: refresh, revealHeadings: revealHeadings, enter: enter, setupAcc: setupAcc,
+    launcherIcon: launcherIcon, launcherTags: launcherTags, compatOf: compatOf, ICONS: ICONS,
     renderStage: renderStage, thumb: thumb, stars: stars, fmtDate: fmtDate, api: api, voterId: voterId
   };
 })(window);
