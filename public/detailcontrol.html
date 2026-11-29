@@ -153,7 +153,7 @@
   'use strict';
   var U = window.ZLUI, $ = U.$, h = U.h, Z = window.ZLConv;
   var ID_RE = /^[A-Za-z0-9_-]{6,24}$/;
-  var BADGE = { zl1: 'ZL1 / Pojav', zl2: 'ZL2' };
+  var BADGE = { zl1: 'ZL1 / Pojav', zl2: 'ZL2', droidbridge: 'DroidBridge' };
   var JSON_FIRST = 300, JSON_STEP = 1500;   // jumlah baris JSON yang ditampilkan awal / tiap klik "lebih banyak"
   var state = { c: null, zl2: null, meta: null, mode: 'in_game', layerOn: {}, mine: 0 };
 
@@ -304,10 +304,10 @@
     paintScore(); buildRate();
 
     $('dl').href = '/api/controls/' + id + '/download';
-    $('dlHint').textContent = c.format === 'zl1'
-      ? 'File ini berformat ZL1 / Pojav. Konversi dulu ke ZL2 kalau akan dipakai di Zalith Launcher 2.'
+    $('dlHint').textContent = c.format !== 'zl2'
+      ? 'File ini berformat ' + (c.format === 'droidbridge' ? 'DroidBridge' : 'ZL1 / Pojav') + '. Konversi dulu ke ZL2 kalau akan dipakai di Zalith Launcher 2.'
       : 'File berformat ZL2, bisa langsung diimpor lewat pengelola layout kontrol.';
-    if (c.format === 'zl1') { $('conv').href = '/converter?from=' + id; $('conv').hidden = false; }
+    if (c.format !== 'zl2') { $('conv').href = '/converter?from=' + id; $('conv').hidden = false; }
     $('dl').addEventListener('click', function () {
       state.c.downloads++; var el = $('dlCount'); if (el) el.textContent = String(state.c.downloads);
     });

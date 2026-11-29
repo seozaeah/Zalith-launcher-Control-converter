@@ -6,9 +6,9 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#dfe6ff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1a1640" media="(prefers-color-scheme: dark)">
-<meta name="description" content="Konversi layout kontrol Zalith Launcher 1 / PojavLauncher ke format Zalith Launcher 2 langsung di browser, dengan pratinjau instan.">
+<meta name="description" content="Konversi layout kontrol Zalith Launcher 1 / PojavLauncher / DroidBridge Launcher ke format Zalith Launcher 2 langsung di browser, dengan pratinjau instan.">
 <meta property="og:title" content="Converter · Zalith Control">
-<meta property="og:description" content="Konversi layout kontrol Zalith Launcher 1 / PojavLauncher ke format Zalith Launcher 2 langsung di browser, dengan pratinjau instan.">
+<meta property="og:description" content="Konversi layout kontrol Zalith Launcher 1 / PojavLauncher / DroidBridge Launcher ke format Zalith Launcher 2 langsung di browser, dengan pratinjau instan.">
 <meta property="og:type" content="website">
 <link rel="icon" href="https://files.catbox.moe/crt8le.webp">
 <title>Converter · Zalith Control</title>
@@ -31,7 +31,7 @@
 <header class="hero sm" id="top">
   <div class="hero-copy">
     <h1 class="split">Converter</h1>
-    <p class="lede">Ubah layout kontrol Zalith Launcher 1 atau PojavLauncher ke format Zalith Launcher 2. Prosesnya jalan di browser kamu — file cuma dikirim ke server kalau kamu unggah sendiri ke Download Control.</p>
+    <p class="lede">Ubah layout kontrol Zalith Launcher 1, PojavLauncher, atau DroidBridge Launcher ke format Zalith Launcher 2. Prosesnya jalan di browser kamu — file cuma dikirim ke server kalau kamu unggah sendiri ke Download Control.</p>
   </div>
 </header>
 
@@ -52,7 +52,7 @@
           <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 27V9m0 0l-7 7m7-7l7 7M7 27v4a2 2 0 002 2h22a2 2 0 002-2v-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <em class="tag">.JSON</em>
           <strong id="dropTitle">Pilih file atau seret ke sini</strong>
-          <span id="dropSub">Control Zalith Launcher 1, Zalith Launcher 2, atau PojavLauncher</span>
+          <span id="dropSub">Control Zalith Launcher 1 / 2, PojavLauncher, atau DroidBridge</span>
           <input type="file" id="file" accept=".json,application/json">
         </label>
         <p class="msg-error" id="pickErr" role="alert" hidden></p>
@@ -60,7 +60,7 @@
         <div class="field" id="presetWrap" style="margin-top:18px" hidden>
           <label for="preset">Layar target</label>
           <select id="preset"></select>
-          <p class="hint">Posisi ZL1 berupa rumus yang dihitung ulang tiap layar dibuka, jadi hasil konversi "dipanggang" buat satu ukuran layar. Pilih yang paling dekat dengan HP kamu.</p>
+          <p class="hint">Posisi ZL1 berupa rumus yang dihitung ulang tiap layar dibuka, sedangkan DroidBridge memakai piksel pada kanvas sumber, jadi hasil konversi "dipanggang" buat satu ukuran layar. Pilih yang paling dekat dengan HP kamu.</p>
         </div>
 
       </div>
@@ -113,7 +113,7 @@
           <button class="btn primary" id="dl" type="button">Download hasil .json</button>
           <a class="btn" id="toUpload" href="/upload">Unggah ke Download Control</a>
         </div>
-        <p class="hint">Mengunggah ke Download Control memakai file aslinya (sebelum konversi kalau ZL1), biar orang lain bisa pilih layar targetnya sendiri.</p>
+        <p class="hint">Mengunggah ke Download Control memakai file aslinya (sebelum konversi kalau ZL1 / DroidBridge), biar orang lain bisa pilih layar targetnya sendiri.</p>
       </div>
     </section>
 
@@ -179,7 +179,7 @@
     try { det = Z.detect(data); } catch (e) { pickErr('File ini tidak bisa dibaca.'); hideResult(); return; }
     if (!det.ok) { pickErr(det.reason); hideResult(); return; }
     state.data = data; state.filename = filename || 'control'; state.det = det; state.layerOn = {};
-    presetWrap.hidden = det.format !== 'zl1';
+    presetWrap.hidden = det.format === 'zl2';
     runConvert();
   }
 
@@ -226,7 +226,7 @@
   /* ---------- download hasil ---------- */
   function outName() {
     var base = state.filename.replace(/\.json$/i, '') || 'control';
-    return base + (state.det.format === 'zl1' ? '-zl2' : '') + '.json';
+    return base + (state.det.format !== 'zl2' ? '-zl2' : '') + '.json';
   }
   $('dl').addEventListener('click', function () {
     if (!state.result) return;
@@ -238,7 +238,7 @@
   });
 
   function showResult() {
-    $('getSub').textContent = state.det.format === 'zl1'
+    $('getSub').textContent = state.det.format !== 'zl2'
       ? 'Dikonversi ke ZL2 untuk layar yang kamu pilih di atas.'
       : 'File ini sudah ZL2 — konversi dilewati, bisa langsung diimpor.';
     fillAbout(); render();
@@ -256,7 +256,7 @@
       $('dropTitle').textContent = f.name;
       $('dropSub').textContent = 'Memproses…';
       process(data, f.name);
-      $('dropSub').textContent = 'Control Zalith Launcher 1, Zalith Launcher 2, atau PojavLauncher';
+      $('dropSub').textContent = 'Control Zalith Launcher 1 / 2, PojavLauncher, atau DroidBridge';
     }, function () { pickErr('File tidak bisa dibaca.'); });
   }
   $('file').addEventListener('change', function (e) {
