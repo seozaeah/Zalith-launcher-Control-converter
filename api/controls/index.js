@@ -49,7 +49,8 @@ async function upload(req, res, controls) {
   let a;
   try { a = Z.analyze(data, { filename: body.filename }); }
   catch (e) { return send(res, 400, { error: e.message }); }
-  if (a.stats.buttons + a.stats.joysticks === 0) {
+  // Format yang dikenal wajib punya tombol; JSON dari launcher lain ('other') tidak bisa dihitung tombolnya, jadi dilewati.
+  if (a.detect.format !== 'other' && a.stats.buttons + a.stats.joysticks === 0) {
     return send(res, 400, { error: 'Layout kontrol kosong — tidak ada tombol yang bisa ditampilkan.' });
   }
 
@@ -70,7 +71,7 @@ async function upload(req, res, controls) {
   await controls.insertOne({
     shortId, hash,
     title: a.title, author,
-    launcher: a.detect.launcher, launcherLabel: a.detect.label, format: a.detect.format,
+    launcher: a.detect.launcher, launcherLabel: a.detect.label, format: a.detect.format, compat: a.compat,
     description: a.description, stats: a.stats, thumb: a.thumb,
     content: body.content,
     ratingAvg: 0, ratingCount: 0, ratingSum: 0, downloads: 0,
