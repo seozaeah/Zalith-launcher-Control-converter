@@ -370,6 +370,11 @@ textarea { width: 100%; height: 220px; margin-top: 10px; font: 400 .76rem/1.45 v
 .foot::before { content: ''; position: absolute; z-index: -1; top: 0; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%);
   background-color: var(--paper); background-image: radial-gradient(var(--dots) 1.3px, transparent 1.7px); background-size: 22px 22px; background-attachment: fixed;
   border-top: 2px solid var(--line); }
+/* footer selalu di dasar layar walau konten pendek: body jadi kolom setinggi layar, .page yang mengisi sisa ruang.
+   width:100% perlu karena margin auto pada flex-column membuat item menyusut ke lebar kontennya. */
+body { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+.topbar, .hero, .page, .foot { width: 100%; }
+.page { flex: 1 0 auto; }
 .foot p { margin: 0; max-width: 62ch; font: 400 .76rem/1.55 var(--f-mono); color: var(--muted); }
 .by { display: inline-flex; align-items: center; gap: 12px; font: 700 .78rem var(--f-mono); color: var(--fg); text-transform: uppercase; letter-spacing: .06em; }
 .by .logo { display: inline-grid; place-items: center; background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 5px 10px; box-shadow: var(--sh-xs); }
