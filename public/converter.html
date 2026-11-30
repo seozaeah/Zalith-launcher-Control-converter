@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#dfe6ff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1a1640" media="(prefers-color-scheme: dark)">
-<meta name="description" content="Konversi layout kontrol Zalith Launcher 1 / PojavLauncher / DroidBridge Launcher ke format Zalith Launcher 2 langsung di browser, dengan pratinjau instan.">
+<meta name="description" content="Konversi layout kontrol antar Zalith Launcher 1 / 2, PojavLauncher, dan DroidBridge Launcher langsung di browser, dengan pratinjau instan.">
 <meta property="og:title" content="Converter · Zalith Control">
 <meta property="og:description" content="Konversi layout kontrol Zalith Launcher 1 / PojavLauncher / DroidBridge Launcher ke format Zalith Launcher 2 langsung di browser, dengan pratinjau instan.">
 <meta property="og:type" content="website">
@@ -31,7 +31,7 @@
 <header class="hero sm" id="top">
   <div class="hero-copy">
     <h1 class="split">Converter</h1>
-    <p class="lede">Ubah layout kontrol Zalith Launcher 1, PojavLauncher, atau DroidBridge Launcher ke format Zalith Launcher 2. Prosesnya jalan di browser kamu — file cuma dikirim ke server kalau kamu unggah sendiri ke Download Control.</p>
+    <p class="lede">Ubah layout kontrol antar launcher: Zalith Launcher 1 &amp; 2, PojavLauncher, dan DroidBridge Launcher, ke arah mana pun. Prosesnya jalan di browser kamu — file cuma dikirim ke server kalau kamu unggah sendiri ke Download Control.</p>
   </div>
 </header>
 
@@ -57,11 +57,23 @@
         </label>
         <p class="msg-error" id="pickErr" role="alert" hidden></p>
 
-        <div class="field" id="presetWrap" style="margin-top:18px" hidden>
-          <label for="preset">Layar target</label>
-          <select id="preset"></select>
-          <p class="hint">Posisi ZL1 berupa rumus yang dihitung ulang tiap layar dibuka, sedangkan DroidBridge memakai piksel pada kanvas sumber, jadi hasil konversi "dipanggang" buat satu ukuran layar. Pilih yang paling dekat dengan HP kamu.</p>
+        <div class="field" id="targetWrap" style="margin-top:18px" hidden>
+          <span class="lbl" id="lblTarget">Convert ke</span>
+          <div class="targets" id="targets" role="group" aria-labelledby="lblTarget"></div>
+          <p class="hint" id="targetHint"></p>
         </div>
+
+        <div class="field" id="presetWrap" style="margin-top:18px" hidden>
+          <label for="preset">Layar acuan</label>
+          <select id="preset"></select>
+          <p class="hint">Tiap launcher menyimpan posisi dengan cara berbeda (rumus, piksel, atau persentase), jadi hasil konversi "dipanggang" buat satu ukuran layar. Pilih yang paling dekat dengan HP kamu.</p>
+        </div>
+
+        <label class="check" id="creditWrap" hidden>
+          <input type="checkbox" id="credit" checked>
+          <span>Tambahkan baris komentar <code>// Convert by: …</code> di paling atas file hasil.
+            <span class="hint" style="display:block;margin-top:4px">Nama control selalu diberi akhiran “- Convert by: zcontrol.”. Baris komentar bukan JSON baku — kalau launcher menolak file hasilnya, matikan opsi ini.</span></span>
+        </label>
 
       </div>
     </section>
@@ -138,7 +150,7 @@
   var ID_RE = /^[A-Za-z0-9_-]{6,24}$/;
   var MAX_CHARS = 1500000;
 
-  var state = { data: null, filename: 'control', det: null, result: null, mode: 'in_game', layerOn: {} };
+  var state = { data: null, filename: 'control', det: null, result: null, target: 'zl2', mode: 'in_game', layerOn: {} };
 
   /* ---------- preset layar ---------- */
   var presetWrap = $('presetWrap'), presetSel = $('preset');
@@ -153,6 +165,36 @@
   }
   presetSel.addEventListener('change', function () { if (state.det) runConvert(); });
 
+  /* ---------- pilihan target ---------- */
+  var TARGET_NOTE = {
+    zl2: 'Zalith Launcher 2',
+    zl1: 'Zalith 1 & Pojav',
+    droidbridge: 'DroidBridge'
+  };
+  var TARGET_SUB = {
+    zl2: 'layer + style',
+    zl1: 'PojavLauncher · Zalith Launcher 1',
+    droidbridge: 'kanvas piksel + jangkar'
+  };
+  var TARGET_HINT = {
+    zl2: 'Format baru Zalith Launcher 2 (layer + tombol dengan style).',
+    zl1: 'PojavLauncher dan Zalith Launcher 1 memakai format yang sama, jadi satu file ini bisa dipakai di keduanya.',
+    droidbridge: 'Format DroidBridge Launcher (kanvas piksel dengan jangkar tepi layar). Joystick diubah jadi pad WASD.'
+  };
+  function buildTargets() {
+    var box = $('targets'); box.replaceChildren();
+    Z.TARGET_ORDER.forEach(function (id) {
+      var same = state.det && state.det.format === id;
+      var b = h('button', {
+        type: 'button', class: 'tgt', 'aria-pressed': String(state.target === id), disabled: same ? 'disabled' : null,
+        onclick: function () { if (same) return; state.target = id; buildTargets(); runConvert(); }
+      }, U.launcherTags(Z.TARGETS[id].compat),
+        h('span', { class: 'tl' }, TARGET_NOTE[id], h('small', { text: same ? 'format file kamu sekarang' : TARGET_SUB[id] })));
+      box.appendChild(b);
+    });
+    $('targetHint').textContent = TARGET_HINT[state.target] || '';
+  }
+
   /* ---------- error & status kecil ---------- */
   function pickErr(msg) { var e = $('pickErr'); e.textContent = msg || ''; e.hidden = !msg; }
   function hideResult() {
@@ -163,12 +205,9 @@
   function runConvert() {
     var det = state.det, data = state.data;
     try {
-      if (det.format === 'zl2') {
-        state.result = { zl2: data, warnings: [], stats: null, meta: { screenW: Z.PREVIEW_SCREEN.w, screenH: Z.PREVIEW_SCREEN.h, density: Z.PREVIEW_SCREEN.dpi / 160 }, passthrough: true };
-      } else {
-        var p = presetFor(presetSel.value);
-        state.result = Z.convert(data, { screenW: p.w, screenH: p.h, dpi: p.dpi });
-      }
+      var p = presetFor(presetSel.value);
+      state.result = Z.convertTo(data, state.target, { screenW: p.w, screenH: p.h, dpi: p.dpi });
+      state.layerOn = {};
     } catch (e) { pickErr(e.message); hideResult(); return; }
     pickErr('');
     showResult();
@@ -179,13 +218,19 @@
     try { det = Z.detect(data); } catch (e) { pickErr('File ini tidak bisa dibaca.'); hideResult(); return; }
     if (!det.ok) { pickErr(det.reason); hideResult(); return; }
     state.data = data; state.filename = filename || 'control'; state.det = det; state.layerOn = {};
-    presetWrap.hidden = det.format === 'zl2';
+    // sumber ZL2 -> default ke ZL1/Pojav; selain itu ke ZL2. Pilihan sebelumnya dipertahankan kalau masih valid.
+    if (state.target === det.format || !Z.TARGETS[state.target]) state.target = det.format === 'zl2' ? 'zl1' : 'zl2';
+    if (det.format === 'zl2' && state.target === 'zl2') state.target = 'zl1';
+    $('targetWrap').hidden = false; presetWrap.hidden = false; $('creditWrap').hidden = false;
+    buildTargets();
     runConvert();
   }
 
   /* ---------- pratinjau (sama polanya kaya detailcontrol.html) ---------- */
   function render() {
-    var zl2 = state.result.zl2, meta = state.result.meta;
+    var zl2 = state.result.preview.zl2, meta = state.result.preview.meta;
+    // isi status layer SEBELUM menggambar; kalau tidak, render pertama kosong (layer dianggap mati semua)
+    (zl2.layers || []).forEach(function (L, i) { var k = Z.layerKey(L, i); if (!(k in state.layerOn)) state.layerOn[k] = !L.hide; });
     var shown = U.renderStage($('stage'), zl2, meta, { mode: state.mode, layerOn: state.layerOn });
     $('stage').setAttribute('aria-label', 'Pratinjau ' + shown + ' kontrol pada layar ' + meta.screenW + ' kali ' + meta.screenH);
     $('caption').textContent = meta.screenW + '×' + meta.screenH + ' px · ' + shown + ' kontrol tampil';
@@ -211,10 +256,13 @@
 
   /* ---------- penjelasan + stat + catatan ---------- */
   function fillAbout() {
-    var det = state.det, s = Z.summarize(state.result.zl2);
-    $('about').textContent = Z.describe(det, s, { dropped: state.result.stats ? state.result.stats.dropped : 0 });
+    var det = state.det, res = state.result, s = Z.summarize(res.preview.zl2);
+    $('about').textContent = Z.describe(det, s, { noConvertHint: true }) + ' Dikonversi ke ' + res.targetLabel +
+      (res.via === 'zl2' ? '' : ' lewat perantara ZL2') + '; pratinjau di atas dibaca ulang dari file hasil akhir.';
     var sl = $('stats'); sl.replaceChildren();
-    [['Tombol', s.buttons], ['Layer', s.layers], ['Joystick', s.joysticks]].forEach(function (p) {
+    var tiles = [['Tombol', s.buttons], ['Layer', s.layers], ['Joystick', s.joysticks]];
+    if (res.stats && res.stats.dropped) tiles.push(['Dilewati', res.stats.dropped]);
+    tiles.forEach(function (p) {
       sl.appendChild(h('div', { class: 'stat' }, h('dd', { text: String(p[1]) }), h('dt', { text: p[0] })));
     });
     var warn = state.result.warnings || [];
@@ -226,11 +274,11 @@
   /* ---------- download hasil ---------- */
   function outName() {
     var base = state.filename.replace(/\.json$/i, '') || 'control';
-    return base + (state.det.format !== 'zl2' ? '-zl2' : '') + '.json';
+    return base + '-' + state.target + '.json';
   }
   $('dl').addEventListener('click', function () {
     if (!state.result) return;
-    var blob = new Blob([JSON.stringify(state.result.zl2, null, 2)], { type: 'application/json' });
+    var blob = new Blob([Z.serialize(state.result.output, { comment: $('credit').checked })], { type: 'application/json' });
     var url = URL.createObjectURL(blob);
     var a = h('a', { href: url, download: outName() });
     document.body.appendChild(a); a.click(); a.remove();
@@ -238,9 +286,7 @@
   });
 
   function showResult() {
-    $('getSub').textContent = state.det.format !== 'zl2'
-      ? 'Dikonversi ke ZL2 untuk layar yang kamu pilih di atas.'
-      : 'File ini sudah ZL2 — konversi dilewati, bisa langsung diimpor.';
+    $('getSub').textContent = 'Dikonversi ke ' + state.result.targetLabel + ' untuk layar acuan yang kamu pilih di atas.';
     fillAbout(); render();
     ['sec-preview', 'sec-about', 'sec-download'].forEach(function (id) { var el = $(id); if (el.hidden) { el.hidden = false; U.enter(el); } });
     U.refresh();
@@ -251,7 +297,7 @@
     if (f.size > MAX_CHARS) { pickErr('File terlalu besar (maksimal ±1,5 MB).'); return; }
     f.text().then(function (t) {
       var data;
-      try { data = JSON.parse(String(t).replace(/^\uFEFF/, '')); }
+      try { data = Z.parseLoose(t); }
       catch (e) { pickErr('File ini bukan JSON yang valid.'); return; }
       $('dropTitle').textContent = f.name;
       $('dropSub').textContent = 'Memproses…';

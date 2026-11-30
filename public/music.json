@@ -1,0 +1,16 @@
+{
+  "tracks": [
+    {
+      "title": "That Should Be Me",
+      "artist": "Justin Bieber",
+      "cover": "https://files.catbox.moe/y6yszi.jpg",
+      "mp3": "https://files.catbox.moe/ngcsnm.mp3"
+    },
+    {
+      "title": "The Cure",
+      "artist": "Olivia Rodrigo",
+      "cover": "https://files.catbox.moe/i7t3o1.jpeg",
+      "mp3": "https://files.catbox.moe/n7bhcv.mp3"
+    }
+  ]
+}

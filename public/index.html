@@ -6,9 +6,9 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#dfe6ff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1a1640" media="(prefers-color-scheme: dark)">
-<meta name="description" content="Perbedaan format JSON control Zalith Launcher 1 / PojavLauncher dan Zalith Launcher 2, konverter dengan pratinjau langsung, dan perpustakaan control buatan pengguna.">
+<meta name="description" content="Perbedaan format JSON control Zalith Launcher 1 / 2, PojavLauncher, dan DroidBridge, konverter ke arah mana pun dengan pratinjau langsung, dan perpustakaan control buatan pengguna.">
 <meta property="og:title" content="Zalith Control Converter">
-<meta property="og:description" content="Perbedaan format JSON control Zalith Launcher 1 / PojavLauncher dan Zalith Launcher 2, konverter dengan pratinjau langsung, dan perpustakaan control buatan pengguna.">
+<meta property="og:description" content="Perbedaan format JSON control Zalith Launcher 1 / 2, PojavLauncher, dan DroidBridge, konverter ke arah mana pun dengan pratinjau langsung, dan perpustakaan control buatan pengguna.">
 <meta property="og:type" content="website">
 <link rel="icon" href="https://files.catbox.moe/crt8le.webp">
 <title>Zalith Control Converter</title>
@@ -32,7 +32,7 @@
   <div class="hero-in">
     <div class="hero-copy">
       <h1 class="split">Zalith <mark>Control</mark> Converter</h1>
-      <p class="lede">Konversi layout kontrol Zalith Launcher 1, PojavLauncher, atau DroidBridge Launcher ke format Zalith Launcher 2, atau ambil control buatan pengguna lain.</p>
+      <p class="lede">Konversi layout kontrol antar launcher — Zalith Launcher 1 &amp; 2, PojavLauncher, dan DroidBridge Launcher — ke arah mana pun, atau ambil control buatan pengguna lain.</p>
       <ul class="facts">
         <li>Mudah &amp; simple</li>
         <li>Susunan JSON rapi</li>
@@ -43,11 +43,15 @@
         <a class="btn primary" id="cta" href="/converter">Mulai konversi <span aria-hidden="true">→</span></a>
         <a class="btn" href="/control">Download Control</a>
       </div>
+      <div class="powered">
+        <span class="pl">Powered JSON by</span>
+        <ul id="powered" aria-label="Launcher yang didukung"></ul>
+      </div>
     </div>
-    <div class="rig" role="img" aria-label="Zalith Launcher 1 menjadi Zalith Launcher 2">
-      <div class="tile t1"><img src="https://files.catbox.moe/ngw2nr.jpeg" alt="" decoding="async"><span class="fb" aria-hidden="true">ZL1</span></div>
+    <div class="rig" role="img" aria-label="Konversi antar launcher: Zalith Launcher 1 dan 2, PojavLauncher, dan DroidBridge">
+      <div class="tile t1 stack" data-order="zl1,pojav,droidbridge,zl2" aria-hidden="true"></div>
       <div class="wire" aria-hidden="true"><i></i></div>
-      <div class="tile t2"><img src="https://files.catbox.moe/3mwx82.png" alt="" decoding="async"><span class="fb" aria-hidden="true">ZL2</span></div>
+      <div class="tile t2 stack" data-order="zl2,zl1,pojav,droidbridge" aria-hidden="true"></div>
     </div>
   </div>
 </header>
@@ -155,7 +159,7 @@
         <ul class="bul">
           <li>File yang formatnya dikenali langsung tampil dengan pratinjau dan penjelasan otomatis.</li>
           <li>File dari launcher lain yang formatnya belum dikenali tetap bisa diunggah dan diunduh, hanya saja tanpa pratinjau dan tanpa konversi.</li>
-          <li>File ZL1 / DroidBridge bisa dikonversi ke ZL2 kapan saja lewat Converter.</li>
+          <li>Lewat Converter, file bisa diubah ke arah mana pun antara ZL2, ZL1 / Pojav, dan DroidBridge. PojavLauncher dan Zalith Launcher 1 memakai format yang sama, jadi satu file cukup untuk keduanya.</li>
         </ul>
         <div class="btn-row" style="margin-top:18px">
           <a class="btn primary" href="/converter">Buka Converter</a>
@@ -178,6 +182,64 @@
 <script src="https://cdn.jsdelivr.net/npm/motion@12/dist/motion.js"></script>
 <script src="/assets/zlconv.js"></script>
 <script src="/assets/ui.js"></script>
+<script>
+/* Hero: dua tumpukan icon launcher. Kartu depan naik, lalu masuk ke belakang tumpukan (gerak yang sama dengan pemutar musik). */
+(function () {
+  'use strict';
+  var U = window.ZLUI, Z = window.ZLConv;
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var SLOT = { 0: 'none', 1: 'translateY(-13%) scale(.93)', 2: 'translateY(-25%) scale(.86)', 3: 'translateY(-35%) scale(.79)' };
+
+  function Stack(el) {
+    var ids = el.dataset.order.split(','), N = ids.length, idx = 0;
+    var cards = ids.map(function (id) {
+      var c = document.createElement('div'); c.className = 'scard ' + id;
+      if (U.ICONS[id]) { var img = new Image(); img.alt = ''; img.decoding = 'async'; img.src = U.ICONS[id]; c.appendChild(img); }
+      var fb = document.createElement('span'); fb.className = 'fb'; fb.textContent = Z.LAUNCHER_META[id].short; c.appendChild(fb);
+      el.appendChild(c);
+      return c;
+    });
+    function place() { cards.forEach(function (c, i) { c.dataset.slot = String((i - idx + N) % N); }); }
+    function next() {
+      var old = cards[idx];
+      old.classList.add('fly');
+      idx = (idx + 1) % N; place();
+      if (reduce || !old.animate) { old.classList.remove('fly'); return; }
+      old.getAnimations().forEach(function (a) { a.cancel(); });
+      var hop = -Math.round(old.offsetHeight * 0.42);
+      var a = old.animate([
+        { offset: 0, transform: 'translateY(0) scale(1)', zIndex: 5, easing: 'cubic-bezier(.2,.9,.3,1)' },
+        { offset: 0.36, transform: 'translateY(' + hop + 'px) scale(1.07)', zIndex: 5 },
+        { offset: 0.361, transform: 'translateY(' + hop + 'px) scale(1.07)', zIndex: 0, easing: 'cubic-bezier(.3,1.25,.5,1)' },
+        { offset: 1, transform: SLOT[old.dataset.slot], zIndex: 1 }
+      ], { duration: 820 });
+      a.onfinish = a.oncancel = function () { old.classList.remove('fly'); };
+    }
+    place();
+    return { next: next };
+  }
+
+  var stacks = [].map.call(document.querySelectorAll('.stack'), Stack);
+  if (!reduce && stacks.length === 2) {
+    // bergantian: kiri dulu, kanan setengah siklus kemudian, jadi pasangan "dari -> ke" selalu berbeda
+    var PERIOD = 2800;
+    var loop = function (st, delay) {
+      setTimeout(function tick() { if (!document.hidden) st.next(); setTimeout(tick, PERIOD); }, delay);
+    };
+    loop(stacks[0], 1600);
+    loop(stacks[1], 1600 + PERIOD / 2);
+  }
+
+  var NAMES = { droidbridge: 'DroidBridge', pojav: 'Pojav', zl1: 'Zalith 1', zl2: 'Zalith 2' };
+  var ul = document.getElementById('powered');
+  ['droidbridge', 'pojav', 'zl1', 'zl2'].forEach(function (id) {
+    var li = document.createElement('li');
+    li.appendChild(U.launcherIcon(id));
+    li.appendChild(document.createTextNode(NAMES[id]));
+    ul.appendChild(li);
+  });
+})();
+</script>
 <script>ZLUI.boot();</script>
 </body>
 </html>

@@ -108,7 +108,7 @@
     if (f.size > MAX_CHARS) { upErr('File terlalu besar (maksimal ±1,5 MB).'); return; }
     f.text().then(function (t) {
       var data;
-      try { data = JSON.parse(String(t).replace(/^﻿/, '')); }
+      try { data = Z.parseLoose(t); }
       catch (e) { upErr('File ini bukan JSON yang valid.'); return; }
       var a;
       try { a = Z.analyze(data, { filename: f.name }); }
