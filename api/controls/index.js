@@ -43,7 +43,7 @@ async function upload(req, res, controls) {
   }
 
   let data;
-  try { data = JSON.parse(body.content.replace(/^\uFEFF/, '')); }
+  try { data = Z.parseLoose(body.content); }   // juga menerima baris komentar // di awal (hasil converter)
   catch (e) { return send(res, 400, { error: 'File ini bukan JSON yang valid.' }); }
 
   let a;
