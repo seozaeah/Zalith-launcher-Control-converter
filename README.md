@@ -2,7 +2,7 @@
 
 # Zalith Control
 
-**Converter layout kontrol Zalith Launcher 1 / PojavLauncher / DroidBridge Launcher → Zalith Launcher 2,**
+**Converter layout kontrol antar Zalith Launcher 1 / 2, PojavLauncher, dan DroidBridge Launcher,**
 **plus perpustakaan control buatan komunitas.**
 
 Upload · Cari · Preview · Rating · Download
@@ -42,8 +42,13 @@ Pratinjau layout, isi JSON, jumlah tombol, versi, pembuat, rating, tombol downlo
 
 ## Fitur
 
-- **Converter di browser**: ZL1 / PojavLauncher / DroidBridge → ZL2 diproses sepenuhnya di sisi client, ada pratinjau hasil.
+- **Converter ke segala arah**: ZL2, ZL1 / Pojav, dan DroidBridge bisa saling dikonversi (perantaranya ZL2). Diproses sepenuhnya di browser; pratinjau dibaca ulang dari file hasil akhir. PojavLauncher dan Zalith Launcher 1 memakai format yang sama, jadi keduanya satu target.
+- **Penanda hasil konversi**: nama control diberi akhiran `- Convert by: zcontrol.` dan (opsional) baris komentar `// Convert by: <link>` di paling atas file. Baris komentar bukan JSON baku: situs ini membacanya dengan `ZLConv.parseLoose`, tetapi launcher belum tentu — matikan opsinya di halaman Converter kalau file ditolak.
 - **Format yang dikenali**: ZL2 (dipakai langsung), ZL1 / Pojav (`mControlDataList`), dan DroidBridge (`format: "DroidBridgeTouchControls"`).
+- **Upload dari launcher mana pun**: JSON dengan format yang belum dikenali tetap bisa diunggah dan diunduh, hanya tanpa pratinjau dan konversi.
+- **Pemutar musik**: dock di kanan-bawah semua halaman (tumpukan kartu yang digulir atas/bawah, seek, mute, Media Session). Daftar lagu di `public/music.json`; lagu dan posisi dibawa antar halaman. Format: `{ "tracks": [{ "title", "artist", "cover", "mp3" }] }`.
+- **Hero beranda**: tumpukan icon launcher yang bergantian naik dan masuk ke belakang, plus baris "Powered JSON by".
+- **Tag icon launcher**: tiap control menampilkan icon launcher yang bisa memakainya langsung. Format ZL1 tampil sebagai Pojav + Zalith 1 (global), ZL2 hanya Zalith 2, DroidBridge hanya DroidBridge.
 - **Perpustakaan control**: upload, cari (judul / pembuat), sort, dan paginasi.
 - **Pratinjau layout**: control dirender ke stage langsung dari file aslinya.
 - **Rating 1–5 bintang**: satu suara per voter, bisa diubah. Voter dan IP disimpan sebagai hash bergaram, bukan data mentah.
@@ -85,11 +90,13 @@ zalith-control/
 │   ├── index.html              beranda
 │   ├── converter.html          convert ke ZL2 di browser
 │   ├── control.html            daftar control
+│   ├── music.json              daftar lagu pemutar musik
 │   ├── upload.html             form unggah control
 │   ├── detailcontrol.html      detail control (route /c/:id)
 │   └── assets/
 │       ├── style.css
-│       ├── zlconv.js           engine parser & converter (browser DAN server)
+│       ├── zlconv.js           engine parser & converter semua arah (browser DAN server)
+│       ├── music.js            pemutar musik (dimuat otomatis oleh ui.js)
 │       └── ui.js               helper DOM/animasi bersama
 ├── vercel.json
 ├── package.json
