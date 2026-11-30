@@ -1,5 +1,6 @@
 'use strict';
 const { getDb } = require('../../../lib/db');
+const Z = require('../../../public/assets/zlconv.js');
 const { send, fail, toPublic, ID_RE, VOTER_RE, voterHash, paramFromPath } = require('../../../lib/http');
 
 module.exports = async function handler(req, res) {
@@ -19,7 +20,7 @@ module.exports = async function handler(req, res) {
     // ?raw=1 -> isi file JSON asli apa adanya, dipakai converter client-side (Z.toZL2) buat pratinjau.
     if (req.query && req.query.raw) {
       let data;
-      try { data = JSON.parse(doc.content); }
+      try { data = Z.parseLoose(doc.content); }
       catch (e) { return send(res, 500, { error: 'Isi file rusak di server.' }); }
       return send(res, 200, data);
     }
