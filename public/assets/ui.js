@@ -33,8 +33,8 @@
    * Ganti URL di sini untuk mengubah icon. Kosong / gagal dimuat -> tampil singkatan 2 huruf berwarna. */
   var ICONS = {
     pojav: 'https://github.com/PojavLauncherTeam.png?size=64',
-    zl1: 'https://files.catbox.moe/ngw2nr.jpeg',
-    zl2: 'https://files.catbox.moe/3mwx82.png',
+    zl1: 'https://files.catbox.moe/3mwx82.png',   // ikon kubus
+    zl2: 'https://files.catbox.moe/ngw2nr.jpeg',  // ikon "2"
     droidbridge: 'https://files.catbox.moe/39mfag.webp',
     other: ''
   };
@@ -173,11 +173,20 @@
     });
   }
 
+  /* ---------- pemutar musik: dimuat dari satu tempat supaya tiap halaman tidak perlu diedit ---------- */
+  function loadMusic() {
+    if (window.ZCMusic || document.getElementById('zcMusicJs')) return;
+    var sc = document.createElement('script');
+    sc.id = 'zcMusicJs'; sc.src = '/assets/music.js'; sc.defer = true;
+    document.body.appendChild(sc);
+  }
+
   /* ---------- boot: dipanggil sekali per halaman, di akhir ---------- */
   function boot() {
     initLenis();
+    loadMusic();
     document.addEventListener('click', onAnchor);
-    document.querySelectorAll('.tile img').forEach(function (img) {
+    document.querySelectorAll('.tile img, .scard img').forEach(function (img) {
       var fail = function () { img.parentNode.classList.add('err'); };
       img.addEventListener('error', fail);
       if (img.complete && img.naturalWidth === 0) fail();

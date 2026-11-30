@@ -143,6 +143,8 @@
     '-8': { type: 'launcher_event', key: 'launcher.event.scroll_down', label: 'Scroll down (-8)', guess: true },
     '-9': null
   };
+  /** Penanda internal: virtual mouse tidak ada di ZL2, tapi ZL1 (-5) dan DroidBridge punya; dibawa lewat perantara ZL2. */
+  const VMOUSE = 'zcontrol.virtual_mouse';
   const SPECIAL_LABELS = {
     '-5': 'Virtual mouse (-5) — tidak ada padanan di ZL2',
     '-9': 'Menu (-9) — tidak ada padanan yang diketahui'
@@ -296,6 +298,7 @@
       for (const k of (Array.isArray(keycodes) ? keycodes : [])) {
         if (!k) continue; total++;
         if (k < 0) {
+          if (k === -5 && o.hubExtras) { events.push({ type: 'launcher_event', key: VMOUSE }); continue; }
           const sp = special[String(k)];
           if (!sp) { unsupported++; warn('Tombol "' + label + '": kode khusus ' + k + ' (' + (SPECIAL_LABELS[String(k)] || 'tidak dikenal') + ') tidak punya padanan ZL2.'); continue; }
           if (sp.type === '__toggle_gui__') { events.push({ __toggle: true }); needsGuiLayer = true; continue; }
@@ -595,7 +598,7 @@
         return e ? { events: [e] } : { drop: 'keyboard layar tidak punya padanan.' };
       }
       if (action === 'toggle_controls') return { events: [{ __toggle: true }], needsGui: true };
-      if (action === 'virtual_mouse') return { drop: 'virtual mouse tidak ada padanan di ZL2.' };
+      if (action === 'virtual_mouse') return o.hubExtras ? { events: [{ type: 'launcher_event', key: VMOUSE }] } : { drop: 'virtual mouse tidak ada padanan di ZL2.' };
       if (/joystick/.test(action)) return { joystick: true };
       return { drop: 'aksi \"' + c.action + '\" belum didukung.' };
     }
@@ -688,6 +691,379 @@
       zl2, warnings, stats: Object.assign(stats, { styles: styles.length, layers: layers.length }),
       meta: { screenW: SW, screenH: SH, dpi: o.dpi, density, scale: 100 }
     };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  Konversi ke semua arah: sumber -> ZL2 (hub) -> target              */
+  /* ------------------------------------------------------------------ */
+
+  const CREDIT = { name: 'zcontrol.', url: 'https://zcontrol.vercel.app' };
+  const TARGETS = {
+    zl2: { id: 'zl2', label: 'Zalith Launcher 2', compat: ['zl2'] },
+    zl1: { id: 'zl1', label: 'Zalith Launcher 1 / PojavLauncher', compat: ['pojav', 'zl1'] },
+    droidbridge: { id: 'droidbridge', label: 'DroidBridge Launcher', compat: ['droidbridge'] }
+  };
+  const TARGET_ORDER = ['zl2', 'zl1', 'droidbridge'];
+
+  const CREDIT_RE = /\s*-\s*Convert by:\s*zcontrol\.?\s*$/i;
+  /** "Farzx ZL2 Control V1" -> "Farzx ZL2 Control V1 - Convert by: zcontrol." (tidak dobel kalau sudah ada). */
+  function withCredit(name) {
+    const n = String(name == null ? '' : name).trim();
+    return CREDIT_RE.test(n) ? n : (n ? n + ' - ' : '') + 'Convert by: ' + CREDIT.name;
+  }
+
+  const GLFW_CODE = (() => {
+    const m = {};
+    for (let c = 32; c <= 348; c++) { const n = glfwName(c); if (n) m[n] = c; }
+    return m;
+  })();
+  const SPECIAL_CODE = (() => {
+    const m = {};
+    Object.keys(DEFAULT_SPECIAL).forEach((code) => {
+      const sp = DEFAULT_SPECIAL[code];
+      if (sp && sp.type === 'launcher_event') m[sp.key] = Number(code);
+    });
+    return m;
+  })();
+
+  SPECIAL_CODE[VMOUSE] = -5;
+
+  function uuid4() {
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
+    const h = (n) => { let s = ''; for (let i = 0; i < n; i++) s += Math.floor(Math.random() * 16).toString(16); return s; };
+    return h(8) + '-' + h(4) + '-4' + h(3) + '-' + '89ab'[Math.floor(Math.random() * 4)] + h(3) + '-' + h(12);
+  }
+
+  /**
+   * ZL2 -> model datar: semua ukuran sudah dalam piksel layar (SW x SH), event sudah dibaca,
+   * layer tersembunyi yang dibuka lewat tombol "switch_layer" dijadikan anak tombol itu (drawer).
+   */
+  function normalizeZL2(zl2, SW, SH, density, warn) {
+    const scr = { w: SW, h: SH, density };
+    const styles = {};
+    (zl2.styles || []).forEach((s) => { if (s && s.uuid) styles[s.uuid] = s; });
+    const layers = Array.isArray(zl2.layers) ? zl2.layers.filter(isObj) : [];
+    const byId = {};
+    layers.forEach((L) => { if (L.uuid) byId[L.uuid] = L; });
+
+    const lvis = (v) => (v === 'in_game' || v === 'in_menu' ? v : 'always');
+    const merge = (a, b) => {                       // irisan visibilitas layer & tombol
+      a = lvis(a); b = lvis(b);
+      if (a === 'always') return b;
+      if (b === 'always') return a;
+      return a === b ? a : null;
+    };
+    const model = { buttons: [], joysticks: [], unreachable: 0, toggled: new Set(), hasGui: false };
+    const referenced = new Set();
+    const labelOf = (b) => (b.text && b.text.default != null ? String(b.text.default) : '').replace(/\n/g, ' ');
+
+    const record = (b, L) => {
+      const sz = b.buttonSize || {}, p = b.position || {};
+      const w = dimPx(sz, 'width', scr), h = dimPx(sz, 'height', scr);
+      const st = styles[b.buttonStyle], ls = st && isObj(st.lightStyle) ? st.lightStyle : {};
+      const vis = merge(L.visibilityType, b.visibilityType);
+      return {
+        label: labelOf(b), w, h,
+        x: num(p.x) / 10000 * Math.max(0, SW - w), y: num(p.y) / 10000 * Math.max(0, SH - h),
+        bg: u32(ls.backgroundColor), stroke: u32(ls.borderColor), bw: num(ls.borderWidth),
+        r: isObj(ls.borderRadius) ? num(ls.borderRadius.topStart) : 0,
+        alpha: clamp(num(ls.alpha, 1), 0, 1),
+        pressed: ls.pressedBackgroundColor == null ? DEFAULT_OPTIONS.pressedBg : u32(ls.pressedBackgroundColor),
+        game: vis !== 'in_menu', menu: vis !== 'in_game',
+        toggle: !!b.isToggleable, swipe: !!b.isSwipple, pass: !!b.isPenetrable,
+        events: Array.isArray(b.clickEvents) ? b.clickEvents.filter(isObj) : [],
+        kind: 'normal', layer: L, children: null
+      };
+    };
+
+    layers.forEach((L) => {
+      if (L.hide) return;                           // layer tersembunyi dibuka lewat tombol drawer-nya
+      (L.normalButtons || []).filter(isObj).forEach((b) => {
+        const r = record(b, L);
+        const targets = r.events.filter((e) => e.type === 'switch_layer').map((e) => e.key);
+        const hiddenId = targets.find((id) => byId[id] && byId[id].hide);
+        if (hiddenId) {
+          const D = byId[hiddenId];
+          referenced.add(hiddenId);
+          r.kind = 'drawer';
+          r.children = (D.normalButtons || []).filter(isObj).map((c) => record(c, D));
+        } else if (targets.length) {
+          r.kind = 'gui';
+          targets.forEach((id) => model.toggled.add(id));
+          model.hasGui = true;
+        }
+        model.buttons.push(r);
+      });
+      (L.joystickButtons || []).filter(isObj).forEach((j) => {
+        const size = typeof j.sizePercentage === 'number' ? j.sizePercentage / 10000 * SH : 0.2 * SH, p = j.position || {};
+        const v = lvis(L.visibilityType);
+        model.joysticks.push({
+          w: size, h: size,
+          x: num(p.x) / 10000 * Math.max(0, SW - size), y: num(p.y) / 10000 * Math.max(0, SH - size),
+          game: v !== 'in_menu', menu: v !== 'in_game', layer: L,
+          lock: (Array.isArray(j.lockEvents) ? j.lockEvents : []).some((e) => e && e.key === 'GLFW_KEY_LEFT_CONTROL')
+        });
+      });
+    });
+    layers.forEach((L) => { if (L.hide && L.uuid && !referenced.has(L.uuid)) model.unreachable += (L.normalButtons || []).length; });
+    if (model.unreachable) warn(model.unreachable + ' tombol di layer tersembunyi tidak punya tombol pembuka, jadi dilewati.');
+    return model;
+  }
+
+  const sInt = (v) => v | 0;                         // u32 -> int bertanda (format Gson/Android)
+
+  /* ---- ZL2 -> ZL1 / PojavLauncher ---- */
+  function writeZL1(model, g, info, warn) {
+    const { SW, SH, density } = g;
+    const stats = { buttons: 0, drawers: 0, joysticks: 0, dropped: 0 };
+    const f4 = (v) => Math.round(v * 10000) / 10000;
+    // ekspresi mengikuti pecahan ZL2: x = pecahan * (lebar layar - lebar tombol) = ${right} * pecahan
+    const exprX = (x, w) => { const free = SW - w, f = free > 0 ? clamp(x / free, 0, 1) : 0; return f <= 0 ? '0' : f >= 1 ? '${right}' : '${right} * ' + f4(f); };
+    const exprY = (y, h) => { const free = SH - h, f = free > 0 ? clamp(y / free, 0, 1) : 0; return f <= 0 ? '0' : f >= 1 ? '${bottom}' : '${bottom} * ' + f4(f); };
+
+    const codesOf = (b) => {
+      if (b.kind === 'gui') return [-2];
+      const out = [];
+      b.events.forEach((e) => {
+        const c = e.type === 'key' ? GLFW_CODE[e.key] : (e.type === 'launcher_event' ? SPECIAL_CODE[e.key] : undefined);
+        if (c === undefined) { warn('Tombol "' + b.label + '": aksi ' + e.type + (e.key ? ' ' + e.key : '') + ' tidak punya padanan di ZL1/Pojav.'); return; }
+        out.push(c);
+      });
+      if (out.length > 4) { warn('Tombol "' + b.label + '" punya lebih dari 4 aksi; ZL1/Pojav hanya mendukung 4, sisanya dibuang.'); out.length = 4; }
+      return out;
+    };
+    const ctl = (b, codes) => {
+      const wDp = round2(b.w / density), hDp = round2(b.h / density), minDp = Math.min(wDp, hDp);
+      return {
+        name: b.label, isDynamicBtn: true,
+        dynamicX: exprX(b.x, b.w), dynamicY: exprY(b.y, b.h),
+        width: wDp, height: hDp,
+        keycodes: [codes[0] || 0, codes[1] || 0, codes[2] || 0, codes[3] || 0],
+        opacity: round2(b.alpha), bgColor: sInt(b.bg), strokeColor: sInt(b.stroke),
+        strokeWidth: b.bw > 0 ? b.bw : 0,
+        cornerRadius: minDp > 0 ? round1(clamp(b.r / (minDp / 2) * 100, 0, 100)) : 0,
+        isSwipeable: b.swipe, passThruEnabled: b.pass, isToggle: b.toggle,
+        displayInGame: b.game, displayInMenu: b.menu
+      };
+    };
+    const usable = (b, codes) => !(b.events.length && !codes.length);   // punya aksi tapi semuanya tak terpetakan -> buang
+
+    const list = [], drawers = [], joys = [];
+    model.buttons.forEach((b) => {
+      if (b.kind === 'drawer') {
+        const kids = [];
+        b.children.forEach((c) => {
+          const codes = codesOf(c);
+          if (!usable(c, codes)) { stats.dropped++; return; }
+          kids.push(ctl(c, codes)); stats.buttons++;
+        });
+        drawers.push({ orientation: 'FREE', properties: ctl(b, []), buttonProperties: kids });
+        stats.drawers++; stats.buttons++;
+        return;
+      }
+      const codes = codesOf(b);
+      if (!usable(b, codes)) { stats.dropped++; return; }
+      list.push(ctl(b, codes)); stats.buttons++;
+    });
+    model.joysticks.forEach((j) => {
+      const minDp = j.w / density;
+      joys.push({
+        name: 'joystick', isDynamicBtn: true, dynamicX: exprX(j.x, j.w), dynamicY: exprY(j.y, j.h),
+        width: round2(minDp), height: round2(j.h / density), keycodes: [87, 65, 83, 68],
+        opacity: 1, bgColor: sInt(0x4D000000), strokeColor: 0, strokeWidth: 0, cornerRadius: 100,
+        isSwipeable: false, passThruEnabled: false, isToggle: false, displayInGame: j.game, displayInMenu: j.menu,
+        forwardLock: j.lock, absolute: false
+      });
+      stats.joysticks++;
+    });
+    if (drawers.length) warn(drawers.length + ' drawer dibuat dari layer tersembunyi (orientasi FREE).');
+    if (stats.dropped) warn(stats.dropped + ' tombol dilewati karena aksinya tidak ada di ZL1/Pojav.');
+    warn('Struktur ZL1/Pojav ditulis dari format umumnya (version 6) — tes impor di launcher; kalau ditolak, kirim contoh file aslinya biar disesuaikan.');
+    return {
+      stats,
+      out: {
+        version: 6, scaledAt: 100,
+        mControlDataList: list, mDrawerDataList: drawers, mJoystickDataList: joys,
+        mControlInfoDataList: { name: info.name, author: info.author, version: info.version, desc: info.desc }
+      }
+    };
+  }
+
+  /* ---- ZL2 -> DroidBridge ---- */
+  function writeDroidBridge(model, g, info, warn) {
+    const { SW, SH, density } = g;
+    const k = 1080 / SH, W0 = Math.max(1, Math.round(SW * k));       // kanvas sumber: tinggi 1080, lebar mengikuti rasio layar
+    const stats = { buttons: 0, drawers: 0, joysticks: 0, dropped: 0 };
+    const pad4 = (a) => [a[0] || 0, a[1] || 0, a[2] || 0, a[3] || 0];
+    const blank = (label) => ({
+      id: uuid4(), label, action: 'key', keyCode: 32, keyCodes: [32], keySlots: [32, 0, 0, 0], mouseButton: 0, scrollY: 0,
+      x: 0, y: 0, width: 100, height: 100, sizePercent: 100, opacity: 0.85, cornerRadius: 10, strokeWidth: 1,
+      strokeColor: 1442840575, backgroundColor: -1940493688, toggleActiveColor: -867389616,
+      imageMode: 'background', imageScalePercent: 100, imageOffsetXPercent: 0, imageOffsetYPercent: 0,
+      toggle: false, repeatOnHold: false, visibleInGame: true, visibleInMenu: true, visibleWhenControlsHidden: false,
+      mousePassThrough: false, swipeGesture: false, joystickAbsolute: false, joystickForwardLock: false, joystickDeadzonePercent: 16
+    });
+    // anchor hanya memakai nilai yang ada di file contoh: X = left/right, Y = top/center/bottom
+    const place = (c, r) => {
+      const x = r.x * k, y = r.y * k, w = Math.max(1, r.w * k), h = Math.max(1, r.h * k);
+      c.x = round2(x); c.y = round2(y); c.width = round2(w); c.height = round2(h);
+      c.positionAnchorX = (x + w / 2) / W0 < 0.5 ? 'left' : 'right';
+      const cy = (y + h / 2) / 1080;
+      c.positionAnchorY = cy < 1 / 3 ? 'top' : cy > 2 / 3 ? 'bottom' : 'center';
+    };
+    const look = (c, b) => {
+      c.opacity = round2(b.alpha); c.backgroundColor = sInt(b.bg); c.strokeColor = sInt(b.stroke);
+      c.strokeWidth = (b.stroke >>> 24) && b.bw > 0 ? Math.max(1, round1(b.bw * density * k)) : 0;
+      c.cornerRadius = Math.max(0, round1(b.r * density * k));
+      c.toggleActiveColor = sInt(b.pressed);
+      c.toggle = b.toggle; c.swipeGesture = b.swipe; c.mousePassThrough = b.pass;
+      c.visibleInGame = b.game; c.visibleInMenu = b.menu;
+    };
+    const hiddenWhenOff = (b) => model.hasGui && !(b.layer && b.layer.uuid && model.toggled.has(b.layer.uuid));
+
+    // aksi ZL2 -> aksi DroidBridge; false = tidak ada padanan
+    const setAction = (c, b) => {
+      if (b.kind === 'gui') { c.action = 'toggle_controls'; c.visibleWhenControlsHidden = true; return true; }
+      const keys = b.events.filter((e) => e.type === 'key').map((e) => GLFW_CODE[e.key]).filter((v) => v !== undefined);
+      const lau = b.events.filter((e) => e.type === 'launcher_event').map((e) => e.key);
+      if (lau.length) {
+        const key = lau[0];
+        if (keys.length) warn('Tombol "' + b.label + '" mencampur tombol keyboard dan aksi launcher; DroidBridge hanya satu aksi, dipakai aksi launcher.');
+        if (key === 'GLFW_MOUSE_BUTTON_LEFT') { c.action = 'mouse'; c.mouseButton = 0; return true; }
+        if (key === 'GLFW_MOUSE_BUTTON_RIGHT') { c.action = 'mouse'; c.mouseButton = 1; return true; }
+        if (key === 'GLFW_MOUSE_BUTTON_MIDDLE') { c.action = 'mouse'; c.mouseButton = 2; return true; }
+        if (key === 'launcher.event.scroll_up') { c.action = 'scroll'; c.scrollY = 1; return true; }
+        if (key === 'launcher.event.scroll_down') { c.action = 'scroll'; c.scrollY = -1; return true; }
+        if (key === 'launcher.event.switch_ime') { c.action = 'keyboard'; return true; }
+        if (key === VMOUSE) { c.action = 'virtual_mouse'; return true; }
+        warn('Tombol "' + b.label + '": aksi ' + key + ' tidak punya padanan di DroidBridge.');
+        return false;
+      }
+      if (!keys.length) return false;
+      const codes = keys.slice(0, 4);
+      if (keys.length > 4) warn('Tombol "' + b.label + '" punya lebih dari 4 tombol; DroidBridge hanya mendukung 4, sisanya dibuang.');
+      c.action = 'key'; c.keyCode = codes[0]; c.keyCodes = codes; c.keySlots = pad4(codes);
+      return true;
+    };
+
+    const controls = [];
+    let droppedInDrawers = 0;
+    model.buttons.forEach((b) => {
+      if (b.kind === 'drawer') { stats.drawers++; droppedInDrawers += 1 + b.children.length; return; }
+      const c = blank(b.label);
+      if (!setAction(c, b)) { stats.dropped++; return; }
+      place(c, b); look(c, b);
+      if (b.kind !== 'gui') c.visibleWhenControlsHidden = hiddenWhenOff(b);
+      controls.push(c); stats.buttons++;
+    });
+    if (droppedInDrawers) { stats.dropped += droppedInDrawers; warn('DroidBridge tidak punya drawer / layer tersembunyi — ' + droppedInDrawers + ' tombol (handle drawer + isinya) dilewati.'); }
+
+    // joystick ZL2 -> pad WASD 3x3 (pola yang sama dengan file contoh DroidBridge)
+    const PAD = [
+      ['AW', [87, 65], 0, 0], ['W', [87], 1, 0], ['WD', [87, 68], 2, 0],
+      ['A', [65], 0, 1], ['D', [68], 2, 1],
+      ['AS', [83, 65], 0, 2], ['S', [83], 1, 2], ['SD', [83, 68], 2, 2]
+    ];
+    model.joysticks.forEach((j) => {
+      const cell = j.w / 3;
+      PAD.forEach((p) => {
+        const c = blank(p[0]);
+        c.action = 'key'; c.keyCode = p[1][0]; c.keyCodes = p[1].slice(); c.keySlots = pad4(p[1]);
+        place(c, { x: j.x + p[2] * cell, y: j.y + p[3] * cell, w: cell, h: cell });
+        c.visibleInGame = j.game; c.visibleInMenu = j.menu;
+        c.visibleWhenControlsHidden = hiddenWhenOff(j);
+        controls.push(c);
+      });
+      stats.joysticks++; stats.buttons += PAD.length;
+    });
+    if (model.joysticks.length) warn('Joystick ZL2 diubah jadi pad WASD (8 tombol) karena DroidBridge tidak punya joystick yang diketahui formatnya.');
+    if (stats.dropped && !droppedInDrawers) warn(stats.dropped + ' tombol dilewati karena aksinya tidak ada di DroidBridge.');
+    warn('Hasil DroidBridge mengikuti struktur file contoh DroidBridge (version 8) — tes impor di launcher.');
+    return {
+      stats,
+      out: {
+        format: DB_FORMAT, version: 8, name: info.name,
+        importedFileName: String(info.base || 'control').replace(/[\\/:*?"<>|]+/g, '_') + '.json',
+        preferredScale: 100, coordinateUnit: 'px', coordinateProfile: 'droidbridge', controlSizeUnit: 'px',
+        sourceWidth: W0, sourceHeight: 1080, sourceDensity: 1, responsiveCanvas: true,
+        profileSettings: { globalOpacity: 1, globalButtonScalePercent: 100, edgePaddingDp: 8, buttonTextCase: 'first_letter', virtualMouseEnabled: false, snapControlsEnabled: true },
+        controls
+      }
+    };
+  }
+
+  /**
+   * Pintu konversi semua arah. target: 'zl2' | 'zl1' (= PojavLauncher / Zalith 1, formatnya sama) | 'droidbridge'.
+   * Sumber ZL1 / DroidBridge dibaca ke ZL2 dulu (hub), lalu ditulis ke target.
+   * opts: screenW/screenH/dpi (layar acuan), credit (default true -> nama diberi suffix "Convert by").
+   * return: { target, via, output, warnings, stats, preview: {zl2, meta} } — preview dibaca ulang dari output asli.
+   */
+  function convertTo(data, target, userOpts) {
+    const det = detect(data);
+    if (!det.ok) throw new Error(det.reason);
+    const tgt = target === 'pojav' ? 'zl1' : target;
+    if (!TARGETS[tgt]) throw new Error('Target tidak dikenal: ' + target);
+    if (det.format === tgt) throw new Error('File ini sudah berformat ' + TARGETS[tgt].label + ' — tidak perlu dikonversi ke format yang sama.');
+
+    const o = Object.assign({}, DEFAULT_OPTIONS, userOpts || {});
+    const useCredit = !userOpts || userOpts.credit !== false;
+    const SW = num(o.screenW, 2400), SH = num(o.screenH, 1080);
+    if (SW <= 0 || SH <= 0 || num(o.dpi) <= 0) throw new Error('Ukuran layar / dpi harus lebih dari 0.');
+    const density = o.dpi / 160;
+
+    const hub = det.format === 'zl2'
+      ? { zl2: JSON.parse(JSON.stringify(data)), warnings: [], stats: null, meta: { screenW: SW, screenH: SH, dpi: o.dpi, density, scale: 100 } }
+      : convert(data, Object.assign({}, userOpts, { hubExtras: tgt !== 'zl2' }));
+    // peringatan khusus ZL2 (event yang belum terverifikasi) tidak relevan kalau targetnya bukan ZL2
+    const warnings = hub.warnings.filter((m) => tgt === 'zl2' || !/^Event "/.test(m));
+    const warn = (m) => { if (!warnings.includes(m)) warnings.push(m); };
+
+    const zi = isObj(hub.zl2.info) ? hub.zl2.info : {};
+    const textOfInfo = (t) => (t && t.default != null ? String(t.default) : (typeof t === 'string' ? t : ''));
+    const baseName = cleanName(textOfInfo(zi.name), 60) || 'Converted layout';
+    const credited = useCredit ? withCredit(baseName) : baseName;
+    const info = { name: credited, base: baseName, author: textOfInfo(zi.author), desc: textOfInfo(zi.description), version: zi.versionName != null ? String(zi.versionName) : '1.0' };
+
+    let output, stats;
+    if (tgt === 'zl2') {
+      output = hub.zl2;
+      if (!isObj(output.info)) output.info = {};
+      output.info.name = Object.assign({}, isObj(output.info.name) ? output.info.name : {}, { default: credited });
+      stats = hub.stats || {};
+    } else {
+      const model = normalizeZL2(hub.zl2, SW, SH, density, warn);
+      const w = tgt === 'zl1' ? writeZL1(model, { SW, SH, density }, info, warn) : writeDroidBridge(model, { SW, SH, density }, info, warn);
+      output = w.out; stats = w.stats;
+    }
+
+    let preview = { zl2: hub.zl2, meta: hub.meta };
+    if (tgt !== 'zl2') {
+      try {
+        const back = tgt === 'zl1'
+          ? convertZL1(output, { screenW: SW, screenH: SH, dpi: o.dpi, hubExtras: true })
+          : convertDroidBridge(output, { screenW: SW, screenH: SH, dpi: o.dpi, hubExtras: true });
+        preview = { zl2: back.zl2, meta: back.meta };
+      } catch (e) { warn('Pratinjau dari hasil akhir gagal dibuat ulang (' + e.message + '); ditampilkan dari data perantara.'); }
+    }
+    return { target: tgt, targetLabel: TARGETS[tgt].label, via: det.format, output, warnings, stats, preview, meta: preview.meta };
+  }
+
+  /** Teks file hasil. comment=true -> baris pertama "// Convert by: <link>" (BUKAN JSON baku; parser ketat menolaknya). */
+  function serialize(obj, opts) {
+    const body = JSON.stringify(obj, null, 2);
+    return opts && opts.comment ? '// Convert by: ' + CREDIT.url + '\n' + body + '\n' : body;
+  }
+
+  /** JSON.parse yang memaafkan BOM dan komentar baris (//) atau blok di awal file (mis. hasil serialize di atas). */
+  function parseLoose(text) {
+    let s = String(text == null ? '' : text).replace(/^\uFEFF/, '');
+    for (;;) {
+      const t = s.replace(/^\s+/, '');
+      if (t.startsWith('//')) { const nl = t.indexOf('\n'); s = nl < 0 ? '' : t.slice(nl + 1); continue; }
+      if (t.startsWith('/*')) { const e = t.indexOf('*/'); if (e < 0) break; s = t.slice(e + 2); continue; }
+      s = t; break;
+    }
+    return JSON.parse(s);
   }
 
   /* ------------------------------------------------------------------ */
@@ -871,7 +1247,8 @@
     const ev = s.events.map((e) => EVENT_WORDS[e]).filter(Boolean);
     if (ev.length) out.push('Aksi launcher: ' + ev.join(', ') + '.');
     if (s.swipe || s.toggle) out.push((s.swipe ? s.swipe + ' tombol bisa digeser' : '') + (s.swipe && s.toggle ? ' dan ' : '') + (s.toggle ? s.toggle + ' tombol bersifat toggle' : '') + '.');
-    if (det.format !== 'zl2') {
+    if (extra.noConvertHint) { /* converter sendiri yang menjelaskan hasilnya */ }
+    else if (det.format !== 'zl2') {
       out.push('File ini berformat ' + (det.format === 'droidbridge' ? 'DroidBridge' : 'ZL1/Pojav') + ', jadi perlu dikonversi dulu ke ZL2 lewat Converter sebelum diimpor ke Zalith Launcher 2.' +
         (extra.dropped ? ' ' + extra.dropped + ' tombol tanpa padanan di ZL2 akan dilewati saat konversi.' : ''));
     } else {
@@ -981,6 +1358,7 @@
 
   return {
     convert, convertZL1, convertDroidBridge, isDroidBridge, evalExpr, glfwName,
+    convertTo, serialize, parseLoose, withCredit, TARGETS, TARGET_ORDER, CREDIT,
     LAUNCHER_META, compatFor, scopeOf, labelOfLauncher, DEFAULT_SPECIAL, SPECIAL_LABELS, DEFAULT_OPTIONS, SCREEN_PRESETS, PREVIEW_SCREEN,
     LAUNCHERS, registerLauncher, detect, analyze, toZL2, layout, layerKey, thumbOf, summarize, describe,
     cleanName, isPlaceholder, findAuthor, findTitle, findVersion
